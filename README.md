@@ -12,7 +12,10 @@ shows the posture you are not using. Wait for a machine's rhythm and dash
 the short gap, or fold the wall at a FOLD pad and take the long way now.
 Brushing a cone's edge raises suspicion slowly; standing in it gets you
 returned to sender. Three shifts: the second mirrors the room, the third
-quickens both machines and starts with the wall folded the other way.
+quickens both machines. Every shift starts with the wall over the short
+gap and the patrols frozen until the stamp first moves. Grade S is the
+fold rank: no suspicion peaks, no catches, at least one fold, under
+12.5 seconds — a no-fold dash can deliver, it just cannot take S.
 
 Open `game/index.html` directly, or run `node serve.ts` with Node 22.18+
 and visit http://localhost:8080. No installation, build step or network.
@@ -38,7 +41,11 @@ the shift clock, identical on every replay.
 ## Local checks
 
 `node capture.mjs` refreshes the four screenshots from `shots.json`.
-`node verify.mjs` plays both routes with real key events, checks
-seen/covered sight lines in both wall postures, caught and escape
-behaviour, replay reset, offline loading and packaging. Both use the
+`node verify.mjs` plays both routes on all three shifts with real key
+and pointer events (1-click no-fold cannot take S; the fold long way
+takes S clean), checks seen/covered sight lines in both wall postures,
+caught and escape behaviour, replay reset, pause blocking fold input,
+wall push-out, the frozen opening clock, responsive layout with zero
+scroll at 1280x800 / 900x600 / 768x480 / 384x240, offline loading and
+packaging. Both use the
 local Chromium in `browser.mjs`. See [DESIGN.md](DESIGN.md).

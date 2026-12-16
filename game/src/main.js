@@ -27,6 +27,7 @@ const s = {
   suspicion: 0, seenBy: -1, lastSeenBy: -1, unseenFor: 0,
   nearPad: false, route: null, folds: 0, peaks: 0, peakArmed: true,
   caught: 0, result: null, target: null, tickAt: 0, stepAt: 0,
+  slideUntil: 0, slideSign: 1,
 };
 const keys = new Set();
 
@@ -57,6 +58,7 @@ function startShift(n, keepCaught = false) {
   if (!keepCaught) s.caught = 0;
   s.result = null;
   s.target = null;
+  s.slideUntil = 0;
   refreshWorld();
 }
 
@@ -67,6 +69,7 @@ function refreshWorld() {
 }
 
 function fold(posture) {
+  if (s.paused) return false; // no fold queued while paused
   if (s.phase !== 'playing' && s.phase !== 'ready') return false;
   if (!s.nearPad) { toast('Stand on a FOLD pad to fold the paper wall'); return false; }
   if (s.panel.folding || s.panel.posture === posture) return false;
@@ -102,6 +105,14 @@ function collide(p) {
     if (d < r + 4 && d > 0.001) {
       p.x = cx + (dx / d) * (r + 4);
       p.y = cy + (dy / d) * (r + 4);
+    } else if (d <= 0.001) {
+      // Standing exactly where the wall lands: step off its safe edge
+      // (the side away from the divider) instead of getting stuck in it.
+      const len = Math.hypot(ex, ey) || 1;
+      let nx = -ey / len, ny = ex / len;
+      if ((p.y - DIVIDER_Y) * ny < 0) { nx = -nx; ny = -ny; }
+      p.x = cx + nx * (r + 4);
+      p.y = cy + ny * (r + 4);
     }
   }
   for (const m of s.machines) {
@@ -110,9 +121,19 @@ function collide(p) {
   }
 }
 
+function segmentsCross(ax, ay, bx, by, cx, cy, dx, dy) {
+  const d1 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx);
+  const d2 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
+  const d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  const d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
+  return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
+}
+
 function update(dt) {
   if (s.paused) return;
-  if (s.phase === 'ready' || s.phase === 'playing') s.clock += dt;
+  // The shift clock (and both patrols) starts when the stamp first
+  // moves, so the opening phase is the same on every attempt.
+  if (s.phase === 'playing') s.clock += dt;
   refreshWorld();
   const p = s.player;
   s.nearPad = FOLD_PADS.some((pad) => dist(p, pad) < 96);
@@ -122,6 +143,7 @@ function update(dt) {
     if (s.panel.foldT >= 1) s.panel.folding = false;
     refreshWorld();
   }
+  collide(s.player); // a wall folding onto a standing stamp pushes it clear
   if (s.phase !== 'ready' && s.phase !== 'playing') return;
 
   // Input action map: keys and click-to-move both resolve to a direction.
@@ -129,22 +151,62 @@ function update(dt) {
   let dy = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
   if (dx || dy) s.target = null;
   else if (s.target) {
-    const tx = s.target.x - p.x, ty = s.target.y - p.y;
-    if (Math.hypot(tx, ty) < 8) s.target = null;
+    // Click-to-move steering: cross the divider through the nearer gap
+    // and go around the folding panel's tip, instead of grinding the
+    // wall edges. Detection still prices the route chosen.
+    let gx = s.target.x, gy = s.target.y;
+    if ((p.y - DIVIDER_Y) * (s.target.y - DIVIDER_Y) < 0) {
+      const gaps = [GAP_SHORT, GAP_LONG].map((g) => s.shift.mirror
+        ? 1280 - (g.x1 + g.x2) / 2 : (g.x1 + g.x2) / 2);
+      const near = gaps.reduce((a, b) => Math.abs(b - p.x) < Math.abs(a - p.x) ? b : a);
+      if (Math.hypot(near - p.x, DIVIDER_Y - p.y) > 26) { gx = near; gy = DIVIDER_Y; }
+    } else if (segmentsCross(p.x, p.y, s.target.x, s.target.y,
+        s.panelSeg.x1, s.panelSeg.y1, s.panelSeg.x2, s.panelSeg.y2)) {
+      const tip = { x: s.panelSeg.x2, y: s.panelSeg.y2 };
+      const len = Math.hypot(tip.x - HINGE.x, tip.y - HINGE.y) || 1;
+      gx = tip.x + ((tip.x - HINGE.x) / len) * 40;
+      gy = tip.y + ((tip.y - HINGE.y) / len) * 40;
+      if (Math.hypot(gx - p.x, gy - p.y) < 24) { gx = s.target.x; gy = s.target.y; }
+    }
+    const tx = gx - p.x, ty = gy - p.y;
+    if (Math.hypot(s.target.x - p.x, s.target.y - p.y) < 8) s.target = null;
     else { dx = tx; dy = ty; }
+  }
+  // Click-to-move wall slide: if the last step was mostly eaten by a
+  // wall edge, steer along the wall for a beat instead of grinding it.
+  if (s.target && !keys.size && s.clock < s.slideUntil && (dx || dy)) {
+    const a = s.slideSign * 1.25, ca = Math.cos(a), sa = Math.sin(a);
+    const rx = dx * ca - dy * sa, ry = dx * sa + dy * ca;
+    dx = rx; dy = ry;
   }
   p.sneak = keys.has('shift');
   const len = Math.hypot(dx, dy);
   p.moving = len > 0;
   if (p.moving) {
     if (s.phase === 'ready') { s.phase = 'playing'; sfx.start(); }
-    const speed = p.sneak ? 104 : 176;
+    const speed = p.sneak ? 112 : 190;
     p.vx = (dx / len) * speed;
     p.vy = (dy / len) * speed;
-    const prevY = p.y;
+    const prevY = p.y, prevX = p.x;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     collide(p);
+    if (s.target && s.clock >= s.slideUntil) {
+      const intended = speed * dt;
+      const actual = Math.hypot(p.x - prevX, p.y - prevY);
+      if (actual < intended * 0.35) {
+        // Slide toward the nearer gap when pressed on the divider,
+        // otherwise alternate sides so a panel edge cannot trap us.
+        const gaps = [GAP_SHORT, GAP_LONG].map((g) => s.shift.mirror
+          ? 1280 - (g.x1 + g.x2) / 2 : (g.x1 + g.x2) / 2);
+        const nearGap = gaps.reduce((a, b) =>
+          Math.abs(b - p.x) < Math.abs(a - p.x) ? b : a);
+        s.slideSign = Math.abs(p.y - DIVIDER_Y) < 60
+          ? (Math.sign(nearGap - p.x) * -Math.sign(s.target.y - p.y) || 1)
+          : -s.slideSign;
+        s.slideUntil = s.clock + 0.4;
+      }
+    }
     p.stepPhase += dt * (p.sneak ? 7 : 11);
     p.tilt += ((dx / len) * 0.14 - p.tilt) * Math.min(1, dt * 10);
     if (s.clock - s.stepAt > 0.34) { s.stepAt = s.clock; sfx.step(); }
@@ -173,7 +235,7 @@ function update(dt) {
   if (best > 0) {
     s.lastSeenBy = bestI;
     s.unseenFor = 0;
-    s.suspicion = Math.min(1, s.suspicion + dt * (0.14 + 0.78 * best) * (p.sneak ? 0.5 : 1));
+    s.suspicion = Math.min(1, s.suspicion + dt * (0.18 + 0.95 * best) * (p.sneak ? 0.5 : 1));
     if (s.suspicion > 0.3 && s.clock - s.tickAt > 0.42 - s.suspicion * 0.24) {
       s.tickAt = s.clock;
       sfx.tick(s.suspicion);
@@ -194,7 +256,9 @@ function update(dt) {
   if (dist(p, s.shift.exit) < 54) {
     const mins = Math.floor(s.time / 60);
     const secs = (s.time % 60).toFixed(1).padStart(4, '0');
-    const grade = s.caught === 0 && s.peaks === 0 && s.time < 16 ? 'S'
+    // S is the fold rank: clean, quick, and the wall was folded for
+    // you. A no-fold dash can still deliver, it just cannot take S.
+    const grade = s.caught === 0 && s.peaks === 0 && s.folds >= 1 && s.time < 12.5 ? 'S'
       : s.caught === 0 ? 'A' : s.caught <= 2 ? 'B' : 'C';
     s.result = { route: s.route || 'SHORT GAP', time: s.time,
       timeText: `${mins}:${secs}`, folds: s.folds, peaks: s.peaks,
@@ -219,7 +283,7 @@ function hud() {
   $('hCaught').textContent = String(s.caught);
   s.machines.forEach((m, i) => {
     const el = i === 0 ? $('rA') : $('rB');
-    if (el) el.style.left = `${2 + m.sweepP * 44}px`;
+    if (el) el.style.left = `${m.sweepP * 76}%`;
   });
   $('btnPause').textContent = s.paused ? 'Resume' : 'Pause';
   $('btnSound').textContent = isMuted() ? 'Sound off' : 'Sound on';
@@ -228,6 +292,7 @@ function hud() {
 addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+  if (s.paused && !['p', 'm', 'r', 'enter'].includes(k)) return;
   keys.add(k);
   if (k === 'q') fold('left');
   else if (k === 'e') fold('right');
@@ -247,6 +312,7 @@ addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
 
 canvas.addEventListener('pointerdown', (e) => {
+  if (s.paused) return; // clicks do not queue a move behind the pause
   const rect = canvas.getBoundingClientRect();
   const x = (e.clientX - rect.left) * (1280 / rect.width);
   const y = (e.clientY - rect.top) * (720 / rect.height);

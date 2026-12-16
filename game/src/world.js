@@ -21,8 +21,8 @@ const FOLD_PADS = [
   { x: 640, y: 452, side: 'below' },
   { x: 640, y: 268, side: 'above' },
 ];
-const CONE_RANGE = 318;
-const CONE_HALF = 0.56; // radians, ~32 degrees
+const CONE_RANGE = 340;
+const CONE_HALF = 0.62; // radians, ~36 degrees
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -44,18 +44,27 @@ function makeShift(n) {
     n, mirror, speed,
     start: { x: mx(122), y: 604 },
     exit: { x: mx(1152), y: 238 },
-    panelStart: n === 3 ? 'right' : 'left',
+    // Every shift starts with the wall over the short gap: the long
+    // way is never free, it is the fold you choose to make.
+    panelStart: 'left',
     // Parcel stacks: solid cover that blocks sight and movement.
     cover: [
-      rect(176, 176, 118, 56), rect(742, 158, 126, 56), rect(982, 392, 118, 56),
+      rect(176, 176, 118, 56), rect(742, 196, 126, 56), rect(982, 392, 118, 56),
       rect(196, 468, 118, 56), rect(486, 548, 126, 56), rect(700, 462, 96, 56),
       rect(150, 292, 84, 44), rect(1064, 96, 110, 52),
+      // One tall parcel shelf on the top wall: the run east along the
+      // top must dip south of it, through Sorter-1's sweep, instead of
+      // cruising the strip behind the machine.
+      rect(520, 40, 240, 60),
     ],
     machines: [
-      { id: 'SORTER-1', lane: 'top', y: 148, x1: mx(290), x2: mx(860),
-        phase: 0.0, sweep: 6.2 / speed, travel: 13 / speed },
-      { id: 'SORTER-2', lane: 'bottom', y: 578, x1: mx(780), x2: mx(1090),
-        phase: 0.37, sweep: 6.4 / speed, travel: 9.5 / speed },
+      // Sorter-1 owns the whole top traverse east of the short gap, so
+      // crossing screened is only half the short route: the run east to
+      // OUT is timed against its sweep, or paid for in suspicion.
+      { id: 'SORTER-1', lane: 'top', y: 148, x1: mx(290), x2: mx(960),
+        phase: 0.0, sweep: 5.2 / speed, travel: 11 / speed },
+      { id: 'SORTER-2', lane: 'bottom', y: 578, x1: mx(700), x2: mx(1090),
+        phase: 0.37, sweep: 5.8 / speed, travel: 9.5 / speed },
     ],
   };
 }
@@ -127,7 +136,7 @@ function lineBlocked(a, b, segs) {
 // so the drawn cone never crosses a wall that protects the player.
 function conePolygon(machine, segs) {
   const pts = [{ x: machine.x, y: machine.y }];
-  const steps = 42;
+  const steps = 120; // fine rays: no thin gap at a cover edge
   for (let i = 0; i <= steps; i++) {
     const a = machine.angle - CONE_HALF + (2 * CONE_HALF * i) / steps;
     const dx = Math.cos(a), dy = Math.sin(a);
@@ -163,7 +172,9 @@ function machinePose(spec, t, mirror) {
   const sweepP = tri(t / spec.sweep + spec.phase * 1.7);
   const x = spec.x1 + (spec.x2 - spec.x1) * travelP;
   const base = spec.lane === 'top' ? Math.PI / 2 : -Math.PI / 2;
-  const swing = (sweepP - 0.5) * 1.9; // +-54 degrees around facing the room
+  const swing = (sweepP - 0.5) * 2.2; // +-83 degrees: the cone
+  // periodically rakes sideways, so the strip behind a machine is
+  // only safe between sweeps, never a free corridor
   return { id: spec.id, lane: spec.lane, x, y: spec.y,
            angle: base + (mirror ? -swing : swing),
            sweepP, travelP };

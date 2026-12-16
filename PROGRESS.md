@@ -24,3 +24,18 @@
 - Screenshots: deterministic ?shot= states, 1280x800 JPEG, cover checked
   at 768x480 and 40% (512px): stamp, panel, both cones, OUT slot and gap
   signs still readable.
+- Round 2 (Alan+Dot review fixes): responsive 100dvh layout, zero scroll
+  at 1280x800 / 900x600 / 768x480 / 384x240 with the full HUD (both
+  rhythm bars, suspicion, wall state, caught, Pause, Sound) inside the
+  viewport; intro box lines shortened so nothing overflows its frame.
+  Balance: patrol clock frozen until the first move; every shift starts
+  wall-over-short-gap; Sorter-1 lane/sweep/cone strengthened and a parcel
+  shelf forces the top run east through its sweep; grade S requires a
+  fold. Measured (verify.mjs): 1-click no-fold = A/A/A (max suspicion
+  0 / 0.35 / 0.37, never S, also after a 6s wait); short route
+  9.8/8.4/8.2s with peaks or suspicion 0.52/0.19/0.36, grade A; long
+  fold route 10.6/9.9/11.0s, 1 fold, 0 peaks, grade S on all shifts.
+  Pause queues no fold/click; a wall folding onto the stamp pushes it
+  clear (>=19px from the panel, exact-on-wall probe steps off 20px);
+  click-to-move steers through the nearer gap and around the panel tip;
+  cone rays 42 -> 120 close the thin cover-edge gap.

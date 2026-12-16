@@ -89,13 +89,13 @@ function drawDivider(c, s) {
   // Gap signs name the two routes where the choice happens.
   const sign = (gap, text, sub) => {
     const cx = s.shift.mirror ? 1280 - (gap.x1 + gap.x2) / 2 : (gap.x1 + gap.x2) / 2;
-    rr(c, cx - 62, DIVIDER_Y + 16, 124, 40, 8);
+    rr(c, cx - 76, DIVIDER_Y + 16, 152, 40, 8);
     c.fillStyle = PALETTE.paper; c.fill();
     c.strokeStyle = PALETTE.paperInk; c.lineWidth = 2; c.stroke();
     label(c, text, cx, DIVIDER_Y + 29, 15, PALETTE.paperInk);
-    label(c, sub, cx, DIVIDER_Y + 46, 11, PALETTE.paperInk, 'center', 600);
+    label(c, sub, cx, DIVIDER_Y + 46, 10.5, PALETTE.paperInk, 'center', 600);
   };
-  sign(GAP_SHORT, 'SHORT GAP', 'wait for Sorter-1');
+  sign(GAP_SHORT, 'SHORT GAP', 'screened — Sorter-1 east');
   sign(GAP_LONG, 'LONG WAY', 'fold, then slip past 2');
 }
 
@@ -343,14 +343,17 @@ function draw(c, s) {
   drawPlayer(c, s);
 
   if (s.phase === 'ready') {
-    const w = 760, x = 640 - w / 2, y = 596;
-    rr(c, x, y, w, 104, 14);
+    const w = 880, x = 640 - w / 2, y = 584;
+    rr(c, x, y, w, 116, 14);
     c.fillStyle = 'rgba(11,34,57,0.92)'; c.fill();
     c.strokeStyle = PALETTE.coneEdge; c.lineWidth = 3; c.stroke();
     label(c, 'Carry the postcard to the teal OUT slot, unseen.', 640, y + 26, 20, PALETTE.cream);
-    label(c, 'SHORT GAP: wait for Sorter-1 to look away.  LONG WAY: fold the paper wall at a FOLD pad (Q / E), then slip past Sorter-2.',
+    label(c, 'SHORT GAP is screened, but Sorter-1 owns the run east to OUT.',
       640, y + 54, 15, PALETTE.cream, 'center', 600);
-    label(c, 'Move with WASD, arrows or click — the shift clock starts when you move.', 640, y + 80, 15, PALETTE.coneEdge, 'center', 600);
+    label(c, 'LONG WAY: fold the paper wall at a FOLD pad (Q / E), then slip past Sorter-2.',
+      640, y + 78, 15, PALETTE.cream, 'center', 600);
+    label(c, 'Move with WASD, arrows or click — clock starts when you move. S needs a fold.',
+      640, y + 102, 14, PALETTE.coneEdge, 'center', 600);
   }
   if (s.phase === 'caught') {
     c.save();

@@ -12,15 +12,20 @@
    the shielded gap, machine rhythm bars, fold pads labelled Q/E, signs
    SHORT GAP / LONG WAY, win panel with route + stats. States are shown by
    shape and text (? / !, segment count), never by colour alone.
-5. Layout: 64px HUD bar over a 1280x720 top-down room; 4px spacing scale;
-   whole room always visible so both routes read in one frame.
+5. Layout: HUD bar over a 1280x720 top-down room; 4px spacing scale;
+   whole room always visible so both routes read in one frame. The page
+   is a 100dvh flex column and the canvas width is capped by the height
+   left after HUD + help, so nothing scrolls or clips at any size.
 6. Depth: flat paper craft — offset shadows, perforated stamp edge, airmail
    stripe on walls, dashed ghost of the panel's other posture.
 7. Do/don't: cones are clipped by the exact wall/panel that blocks
    detection; no emoji icons; no gradient wash; dashed lines mean "the
    other posture / route", solid means solid.
-8. Responsive: canvas scales to viewport width, keyboard + click-to-move,
-   buttons >=40px, prefers-reduced-motion removes bobbing/pulsing.
+8. Responsive: HUD wraps and compacts under 980px (subtitle dropped,
+   rhythm bars and meter shrink), title drops under 560px; keyboard +
+   click-to-move (steers through the nearer gap, around the panel tip);
+   prefers-reduced-motion removes bobbing/pulsing. Verified zero scroll
+   with the full HUD visible at 1280x800, 900x600, 768x480 and 384x240.
 9. Screenshot scene: cover shows player in the panel's shadow pocket, both
    machines + clipped cones, dashed other posture, teal exit slot — player,
    cover and exit identifiable at 768x480 and ~40% scale.
