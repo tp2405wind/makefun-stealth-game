@@ -26,6 +26,7 @@ const s = {
   panel: { posture: 'left', foldT: 1, folding: false },
   suspicion: 0, seenBy: -1, lastSeenBy: -1, unseenFor: 0,
   nearPad: false, route: null, folds: 0, peaks: 0, peakArmed: true,
+  foldedBeforeCrossing: false, crossingPosture: null,
   caught: 0, result: null, target: null, tickAt: 0, stepAt: 0,
   slideUntil: 0, slideSign: 1,
 };
@@ -52,6 +53,8 @@ function startShift(n, keepCaught = false) {
   s.suspicion = 0;
   s.seenBy = s.lastSeenBy = -1;
   s.route = null;
+  s.foldedBeforeCrossing = false;
+  s.crossingPosture = null;
   s.folds = 0;
   s.peaks = 0;
   s.peakArmed = true;
@@ -77,6 +80,9 @@ function fold(posture) {
   s.panel.foldT = 0;
   s.panel.folding = true;
   s.folds++;
+  // Only a fold made before the first divider crossing can earn S:
+  // folding afterwards, however clean the run, is decoration.
+  if (!s.route) s.foldedBeforeCrossing = true;
   sfx.fold();
   toast(posture === 'left' ? 'Wall folded over the SHORT GAP' : 'Wall folded over the LONG WAY');
   return true;
@@ -212,6 +218,7 @@ function update(dt) {
     if (s.clock - s.stepAt > 0.34) { s.stepAt = s.clock; sfx.step(); }
     // First divider crossing names the route for the delivery card.
     if (!s.route && (prevY - DIVIDER_Y) * (p.y - DIVIDER_Y) < 0) {
+      s.crossingPosture = s.panel.posture;
       const gx = s.shift.mirror ? 1280 - p.x : p.x;
       if (gx >= GAP_SHORT.x1 && gx <= GAP_SHORT.x2) s.route = 'SHORT GAP';
       else if (gx >= GAP_LONG.x1 && gx <= GAP_LONG.x2) s.route = 'LONG WAY';
@@ -256,13 +263,18 @@ function update(dt) {
   if (dist(p, s.shift.exit) < 54) {
     const mins = Math.floor(s.time / 60);
     const secs = (s.time % 60).toFixed(1).padStart(4, '0');
-    // S is the fold rank: clean, quick, and the wall was folded for
-    // you. A no-fold dash can still deliver, it just cannot take S.
-    const grade = s.caught === 0 && s.peaks === 0 && s.folds >= 1 && s.time < 12.5 ? 'S'
+    // S is the fold rank: fold BEFORE crossing, cross the long way
+    // while the wall shields it, clean and quick. A no-fold dash, a
+    // short-gap run, or a fold made after crossing can still deliver
+    // for an A; none of them can take S.
+    const grade = s.caught === 0 && s.peaks === 0 && s.time < 12.5
+      && s.route === 'LONG WAY' && s.foldedBeforeCrossing
+      && s.crossingPosture === 'right' ? 'S'
       : s.caught === 0 ? 'A' : s.caught <= 2 ? 'B' : 'C';
     s.result = { route: s.route || 'SHORT GAP', time: s.time,
       timeText: `${mins}:${secs}`, folds: s.folds, peaks: s.peaks,
-      caught: s.caught, grade };
+      caught: s.caught, grade,
+      foldedBeforeCrossing: s.foldedBeforeCrossing };
     s.phase = s.shift.n >= 3 ? 'done' : 'shiftDone';
     sfx.delivered();
   }

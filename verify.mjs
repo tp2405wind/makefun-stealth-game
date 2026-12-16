@@ -1,4 +1,4 @@
-// RETURN TO SENDER playtest + packaging checks (round 2). Steers with
+// RETURN TO SENDER playtest + packaging checks (round 3). Steers with
 // real keyboard/pointer events and steps the simulation deterministically
 // (manual mode): both routes on every shift, the 1-click no-fold exploit,
 // detection, escape, replay, pause/fold blocking, wall push-out, the
@@ -35,15 +35,48 @@ try {
         hud: rect('hud'), canvas: rect('game'), help: rect('help'), hudKids };
     })()`);
   }
+  // Wider/taller font metrics than this machine's (round 2 wrapped the
+  // Sound button to a second HUD row on the reviewer's Chromium and
+  // pushed the canvas over the help line): layout must survive it.
+  await b.resize(1280, 800);
+  await b.open('');
+  layout['1280x800-wide-font'] = await b.js(`(() => {
+    const st = document.createElement('style');
+    st.textContent = '#hud .title{font-size:20px;letter-spacing:.12em}'
+      + '.stat{font-size:16px;letter-spacing:.14em}.stat b{font-size:20px}'
+      + '#foldChip{font-size:18px;padding:9px 18px}.rhythm .r{font-size:16px}'
+      + 'button{font-size:18px;padding:10px 22px;min-height:52px}'
+      + '#help{font-size:17px;line-height:1.6}';
+    document.head.appendChild(st);
+    const de = document.documentElement;
+    const rect = (id) => { const r = document.getElementById(id).getBoundingClientRect();
+      return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; };
+    const hudKids = [...document.getElementById('hud').children].map((el) => {
+      const r = el.getBoundingClientRect();
+      return [el.id || el.className, Math.round(r.left), Math.round(r.right), Math.round(r.bottom)];
+    });
+    return { inner: [innerWidth, innerHeight],
+      scroll: [de.scrollWidth, de.scrollHeight],
+      hud: rect('hud'), canvas: rect('game'), help: rect('help'), hudKids };
+  })()`);
   results.layout = layout;
   for (const [size, m] of Object.entries(layout)) {
     const [w, h] = m.inner;
-    check('layoutNoScroll:' + size, m.scroll[0] <= w && m.scroll[1] <= h, m.scroll);
+    check('layoutNoScroll:' + size, m.scroll[0] === w && m.scroll[1] === h, m.scroll);
     check('layoutCanvasInside:' + size,
       m.canvas[0] >= 0 && m.canvas[1] >= 0 && m.canvas[2] <= w && m.canvas[3] <= h, m.canvas);
     check('layoutHelpInside:' + size, m.help[3] <= h && m.help[2] <= w, m.help);
     check('layoutHudKidsInside:' + size,
       m.hudKids.every(([, l, r, bot]) => l >= 0 && r <= w && bot <= h), m.hudKids);
+    // Canvas never overlaps HUD or help: clear air on both sides.
+    check('layoutCanvasClearOfHud:' + size, m.canvas[1] >= m.hud[3], m);
+    check('layoutCanvasClearOfHelp:' + size,
+      m.help[3] === 0 || m.canvas[3] <= m.help[1] - 4, m);
+  }
+  // Desktop HUD stays on one row even with wide fonts.
+  for (const size of ['1280x800', '1280x800-wide-font']) {
+    const m = layout[size];
+    check('layoutHudOneRow:' + size, m.hud[3] - m.hud[1] <= 84, m.hud);
   }
 
   await b.resize(1280, 800);
@@ -165,6 +198,25 @@ try {
         short: shortRoute(shift), longFold: longFoldRoute(shift) };
     }
 
+    // --- Cheese routes (round 2 Dot repro): folding AFTER crossing,
+    // or crossing the long way unfolded, must not take S.
+    const cheese = {};
+    for (const shift of [1, 2, 3]) {
+      // Short gap first, then a meaningless fold at the top pad, then OUT.
+      R.startShift(shift); maxSusp = 0;
+      for (const [x, y] of [[410,520],[410,330],[312,222],[470,178],[640,268]])
+        goTo(M(shift, x), y);
+      press('e'); wait(0.8);
+      for (const [x, y] of [[920,178],[1085,190],[1152,238]]) goTo(M(shift, x), y);
+      const shortThenFold = stats();
+      // Long way with no fold at all.
+      R.startShift(shift); maxSusp = 0;
+      for (const [x, y] of [[870,520],[870,400],[905,428],[870,322],[1010,252],[1152,238]])
+        goTo(M(shift, x), y);
+      const longNoFold = stats();
+      cheese['shift' + shift] = { shortThenFold, longNoFold };
+    }
+
     // --- Stand exposed in the unshielded short gap: must be caught.
     R.startShift(1);
     s.player.x = 640; s.player.y = 452; s.phase = 'playing'; R.refreshWorld();
@@ -249,7 +301,7 @@ try {
     clickAt(1085, 190); runUntilEnd(25);
     const clickSlide = stats();
 
-    return { sight, coneClip, frozenClock, shifts, exposed, escape,
+    return { sight, coneClip, frozenClock, shifts, cheese, exposed, escape,
              replay, pauseFold, pushOut, clickSlide };
   })()`);
   Object.assign(results, out);
@@ -269,6 +321,14 @@ try {
     check(`shift${shift}ShortFasterOrRiskier`,
       sh.short.time < sh.longFold.time || sh.short.maxSusp > sh.longFold.maxSusp,
       { short: sh.short, longFold: sh.longFold });
+  }
+  for (const shift of [1, 2, 3]) {
+    const cz = out.cheese['shift' + shift];
+    check(`shift${shift}ShortThenFoldNoS`,
+      cz.shortThenFold.route === 'SHORT GAP' && cz.shortThenFold.folds >= 1
+        && cz.shortThenFold.grade !== 'S', cz.shortThenFold);
+    check(`shift${shift}LongNoFoldNoS`,
+      cz.longNoFold.folds === 0 && cz.longNoFold.grade !== 'S', cz.longNoFold);
   }
   check('exposedCaught', out.exposed.phase === 'caught', out.exposed);
   check('escapeDrains', out.escape.phase === 'playing' && out.escape.suspicionAfter < 0.05

@@ -14,8 +14,10 @@ Brushing a cone's edge raises suspicion slowly; standing in it gets you
 returned to sender. Three shifts: the second mirrors the room, the third
 quickens both machines. Every shift starts with the wall over the short
 gap and the patrols frozen until the stamp first moves. Grade S is the
-fold rank: no suspicion peaks, no catches, at least one fold, under
-12.5 seconds — a no-fold dash can deliver, it just cannot take S.
+fold rank: fold the wall before you cross, take the shielded long way,
+no suspicion peaks, no catches, under 12.5 seconds — a no-fold dash, a
+short-gap run, or a fold made after crossing can deliver for an A, it
+just cannot take S.
 
 Open `game/index.html` directly, or run `node serve.ts` with Node 22.18+
 and visit http://localhost:8080. No installation, build step or network.

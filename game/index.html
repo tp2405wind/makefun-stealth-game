@@ -18,13 +18,15 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
 body{height:100dvh;overflow:hidden}
 #wrap{max-width:1280px;height:100dvh;margin:0 auto;padding:var(--s2);
   display:flex;flex-direction:column;gap:var(--s2)}
-#hud{display:flex;align-items:center;gap:var(--s3);padding:var(--s2) var(--s3);
-  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-m);flex-wrap:wrap;flex:0 0 auto}
-#hud .title{font-weight:800;letter-spacing:.06em;font-size:16px;white-space:nowrap}
+#hud{display:flex;align-items:center;gap:10px;padding:var(--s2) var(--s3);
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-m);
+  flex-wrap:nowrap;flex:0 0 auto;min-width:0}
+#hud>*{min-width:0}
+#hud .title{font-weight:800;letter-spacing:.05em;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #hud .title small{display:block;font-weight:600;font-size:12px;color:var(--ink-2);letter-spacing:.02em}
 .stat{font-size:12px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.08em;white-space:nowrap}
 .stat b{display:block;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:0}
-#meterWrap{min-width:150px;flex:1 1 150px;max-width:220px}
+#meterWrap{min-width:84px;flex:1 1 130px;max-width:190px}
 #meter{height:14px;border:1px solid var(--line);border-radius:var(--r-pill);overflow:hidden;background:var(--bg);display:flex;gap:2px;padding:2px}
 #meter i{flex:1;border-radius:2px;background:var(--surface-2)}
 #meter i.on{background:var(--accent)}
@@ -35,13 +37,13 @@ body{height:100dvh;overflow:hidden}
 .rhythm .r{white-space:nowrap;font-size:12px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.08em}
 .rhythm .bar{width:58px;height:8px;border:1px solid var(--line);border-radius:var(--r-pill);position:relative;background:var(--bg);margin-top:3px}
 .rhythm .bar i{position:absolute;top:1px;width:10px;height:4px;border-radius:2px;background:var(--accent)}
-button{white-space:nowrap;min-height:40px;min-width:44px;padding:6px 14px;border-radius:var(--r-s);border:1px solid var(--line);
+button{flex:0 0 auto;white-space:nowrap;min-height:40px;min-width:44px;padding:6px 11px;border-radius:var(--r-s);border:1px solid var(--line);
   background:var(--surface-2);color:var(--ink);font:600 14px var(--font-ui);cursor:pointer}
 button:hover{border-color:var(--accent)}
 button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-#stage{position:relative;flex:1 1 auto;min-height:0;display:grid;place-items:center}
-canvas{display:block;height:auto;max-width:100%;
-  width:min(100%,calc((100dvh - 112px)*16/9));
+#stage{position:relative;flex:1 1 auto;min-height:0}
+canvas{position:absolute;inset:0;margin:auto;display:block;
+  width:auto;height:auto;max-width:100%;max-height:100%;
   border:1px solid var(--line);border-radius:var(--r-m);background:#173f66}
 #toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--paper);color:var(--paper-ink);
   border-radius:var(--r-pill);padding:8px 18px;font-weight:700;font-size:16px;box-shadow:0 6px 18px rgb(0 0 0/.35);
@@ -51,9 +53,8 @@ canvas{display:block;height:auto;max-width:100%;
 #help b{color:var(--ink)}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 @media (max-width:980px){
-  canvas{width:min(100%,calc((100dvh - 142px)*16/9))}
   #wrap{padding:6px;gap:6px}
-  #hud{gap:8px 12px;padding:6px 10px}
+  #hud{flex-wrap:wrap;gap:8px 12px;padding:6px 10px}
   #hud .title{font-size:14px}
   #hud .title small{display:none}
   .stat{font-size:11px}
@@ -68,7 +69,6 @@ canvas{display:block;height:auto;max-width:100%;
   #help{font-size:12px;line-height:1.35}
 }
 @media (max-width:560px){
-  canvas{width:min(100%,calc((100dvh - 172px)*16/9))}
   #hud{gap:5px 9px}
   #hud .title{display:none}
   #hud{padding:5px 8px}
@@ -81,6 +81,13 @@ canvas{display:block;height:auto;max-width:100%;
   .rhythm .bar{width:28px}
   button{min-height:28px;padding:3px 8px;font-size:12px}
   #help{font-size:10px;line-height:1.3}
+}
+@media (max-width:420px){
+  #help{display:none}
+  .rhythm{display:none}
+  #wrap{padding:4px;gap:4px}
+  #hud{gap:4px 8px;padding:4px 8px}
+  button{min-height:26px;padding:3px 8px}
 }
 </style>
 </head>
@@ -108,7 +115,7 @@ canvas{display:block;height:auto;max-width:100%;
   </div>
   <p id="help"><b>Move</b> WASD / arrows or click · <b>Shift</b> sneak (half suspicion) ·
   at a <b>FOLD</b> pad, <b>Q</b> folds the wall over the short gap, <b>E</b> over the long way (one gap at a time) ·
-  reach the teal <b>OUT</b> slot · <b>R</b> restart · <b>P</b> pause · <b>M</b> mute</p>
+  reach the teal <b>OUT</b> slot · <b>S rank</b>: fold before you cross, take the shielded long way clean and quick · <b>R</b> restart · <b>P</b> pause · <b>M</b> mute</p>
 </div>
 <!-- Classic scripts in dependency order, so the game also opens from file:// -->
 <script src="src/world.js"></script>

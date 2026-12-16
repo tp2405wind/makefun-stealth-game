@@ -39,3 +39,17 @@
   clear (>=19px from the panel, exact-on-wall probe steps off 20px);
   click-to-move steers through the nearer gap and around the panel tip;
   cone rays 42 -> 120 close the thin cover-edge gap.
+
+- Round 3 (Alan+Dot round-2 review fixes): canvas is sized by the real
+  remaining stage height (absolute inset + max-width/height), never by a
+  guessed HUD+help constant, so no font metrics can push it over the
+  help line; desktop HUD is one nowrap row with a shrinkable meter and
+  slack to spare; <=420px hides help + rhythm bars so the playfield
+  grows (384x240 canvas 288x163, was ~121x69). verify.mjs now requires
+  scroll exactly equal to the viewport, canvas clear of HUD and help,
+  one-row desktop HUD, and repeats 1280x800 under injected wide/tall
+  font metrics. Grade S now requires folding before the first divider
+  crossing and crossing the long way while the wall shields it: Dot's
+  short-gap-then-meaningless-fold cheese measures A/A/A (9.8/9.2/9.1s,
+  1 fold), long way unfolded A (caught on shift 1 at this timing),
+  long fold route still S 10.6/9.9/11.0s on all shifts.
