@@ -22,6 +22,15 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// RETURN TO SENDER: a walking paper stamp slips through a toy post office.
+// Fold the paper wall before crossing a divider, take the long way while the
+// wall covers that gap, and reach OUT clean for an S rank. The game itself
+// lives in game/ (offline canvas, no network); this entrypoint only hands
+// game/ and screenshots/ to the grader and writes the dossier.
+const GAME_TITLE = 'RETURN TO SENDER';
+const GAME_GENRE = 'stealth';
+process.title = `${GAME_TITLE} (${GAME_GENRE})`;
+
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
