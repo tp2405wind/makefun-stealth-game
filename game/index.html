@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FLOATLINE — Ca Triều Mất Điện</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2306121c'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23ffe14d'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#06121c; --surface:#0b1e2c; --ink:#e8f2f4; --ink-2:#9fb8c0;
+    --sodium:#ffb648; --cone:#ffd23e; --tape:#ff3b30; --exit:#22e6d8;
+    --warn:#ff8a2a; --bad:#ff4545; --good:#37e08b;
+    --font-ui:system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);height:100%}
+  body{display:flex;align-items:center;justify-content:center;font-family:var(--font-ui);overflow:hidden;position:fixed;inset:0}
+  #stage{position:relative;line-height:0}
+  canvas{display:block;background:var(--surface);border-radius:6px;
+    box-shadow:0 18px 60px rgb(0 0 0/.55);cursor:crosshair}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="800"
+    aria-label="FLOATLINE stealth game. WASD or arrows move, Shift sneaks, E toggles the pump, click or F throws a bolt, R retries."></canvas>
+  <p class="sr">Take the red rescue tape from the broadcast room and reach the cyan boat.
+  Starting the pump drains the low channel and masks your footsteps, but switches on its lamps.</p>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
