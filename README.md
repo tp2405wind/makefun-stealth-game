@@ -1,8 +1,8 @@
 # FLOATLINE — Ca Triều Mất Điện
 
 [![make.fun · best-stealth-game-20261216-1200](https://make.fun/badge/best-stealth-game-20261216-1200.svg)](https://make.fun/bounty/best-stealth-game-20261216-1200?utm_source=github&utm_medium=readme&utm_campaign=best-stealth-game-20261216-1200)
-[![rank](https://make.fun/badge/best-stealth-game-20261216-1200/tp2405wind/makefun-stealth-floatline/rank.svg)](https://make.fun/bounty/best-stealth-game-20261216-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-stealth-game-20261216-1200)
-[![reward](https://make.fun/badge/best-stealth-game-20261216-1200/tp2405wind/makefun-stealth-floatline/reward.svg)](https://make.fun/bounty/best-stealth-game-20261216-1200?utm_source=github&utm_medium=readme&utm_campaign=best-stealth-game-20261216-1200)
+[![rank](https://make.fun/badge/best-stealth-game-20261216-1200/tp2405wind/makefun-stealth-game/rank.svg)](https://make.fun/bounty/best-stealth-game-20261216-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-stealth-game-20261216-1200)
+[![reward](https://make.fun/badge/best-stealth-game-20261216-1200/tp2405wind/makefun-stealth-game/reward.svg)](https://make.fun/bounty/best-stealth-game-20261216-1200?utm_source=github&utm_medium=readme&utm_campaign=best-stealth-game-20261216-1200)
 
 A one-screen stealth game in a flooding tide-gate pump station. Take the
 red rescue tape from the broadcast room and reach the cyan boat unseen.
