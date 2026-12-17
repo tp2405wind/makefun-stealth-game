@@ -12,7 +12,7 @@ drains open while the pump's roar swallows your footsteps — but the same
 circuit switches on the service lamps over that route, so you cross lit.
 Leave it off and the channel stays flooded shut; the dry way is the steel
 catwalk, where every step rings unless you sneak through the shadow
-between sodium lamps. Two keepers patrol, investigate what they glimpse
+between sodium lamps. Three keepers patrol — hall, catwalk, and the drained channel itself, investigate what they glimpse
 or hear, and search the last place they saw you. Three thrown bolts are
 your only tool: a clink pulls a keeper to the exact spot it lands.
 

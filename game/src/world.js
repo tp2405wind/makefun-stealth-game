@@ -37,6 +37,11 @@ export const BLOCKERS = [
   // pillars standing in the low channel
   { x: 620, y: 656, w: 40, h: 76, kind: 'pillar' },
   { x: 830, y: 656, w: 40, h: 76, kind: 'pillar' },
+  // the pump body itself: solid, casts shadow, drawn by drawPump
+  { x: 350, y: 662, w: 60, h: 60, kind: 'pump' },
+  // a duct slung under the hall wall over the channel's north strip:
+  // hugging the wall east is not a free lane, you dip into the open
+  { x: 700, y: 602, w: 70, h: 40, kind: 'machine' },
   // catwalk crates
   { x: 600, y: 64, w: 74, h: 36, kind: 'crate' },
   { x: 806, y: 56, w: 36, h: 48, kind: 'crate' },
@@ -71,7 +76,7 @@ export const LAMPS = [
   { x: 1156, y: 640, r: 150, color: '#37e0d0', circuit: 'always', strength: 0.6 },
   { x: 380, y: 640, r: 170, color: '#ffc46b', circuit: 'pump', strength: 0.9 },
   { x: 560, y: 640, r: 185, color: '#ffc46b', circuit: 'pump', strength: 0.95 },
-  { x: 740, y: 640, r: 185, color: '#ffc46b', circuit: 'pump', strength: 0.95 },
+  { x: 745, y: 654, r: 185, color: '#ffc46b', circuit: 'pump', strength: 0.95 },
   { x: 920, y: 640, r: 185, color: '#ffc46b', circuit: 'pump', strength: 0.95 },
 ];
 
@@ -94,6 +99,20 @@ export const GUARD_ROUTES = [
     points: [
       { x: 420, y: 204 }, { x: 872, y: 204 },
       { x: 872, y: 128 }, { x: 420, y: 128 },
+    ],
+  },
+  { // channel keeper: wades the low route itself, east along the south
+    // strip weaving north around the pillars, then back west the same
+    // way (the return leg pathfinds around the pillars). The drained,
+    // lamp-lit channel is watched end to end, not a free corridor; the
+    // pillar shadows are the cover, and his turn at each end is the gap.
+    name: 'CHANNEL',
+    points: [
+      { x: 470, y: 706 }, { x: 595, y: 706 },
+      { x: 595, y: 632 }, { x: 675, y: 632 },
+      { x: 745, y: 706 }, { x: 805, y: 706 },
+      { x: 805, y: 632 }, { x: 895, y: 632 },
+      { x: 960, y: 706 },
     ],
   },
 ];

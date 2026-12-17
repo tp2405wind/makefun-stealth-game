@@ -6,7 +6,7 @@ import { floorAt } from './world.js';
 import { lineOfSight } from './light.js';
 import { hearNoise } from './guard.js';
 
-const STEP_RADIUS = { steel: 158, hall: 86, tunnel: 78, broadcast: 92, dock: 104, channel: 124 };
+const STEP_RADIUS = { steel: 158, hall: 64, tunnel: 64, broadcast: 76, dock: 88, channel: 124 };
 
 // Audible radius of the player's steps right now (0 while masked).
 export function stepRadius(player, pump) {
@@ -17,12 +17,13 @@ export function stepRadius(player, pump) {
 }
 
 // Deliver a noise at (x,y) with the given radius to every guard.
-export function emitNoise(guards, x, y, radius) {
+// kind 'steps' only nudges suspicion; kind 'bolt' is the sharp clink.
+export function emitNoise(guards, x, y, radius, kind = 'steps') {
   const heard = [];
   for (const g of guards) {
     const dist = Math.hypot(g.x - x, g.y - y);
     const reach = lineOfSight(g.x, g.y, x, y) ? radius : radius * 0.38;
-    if (dist <= reach) { hearNoise(g, x, y); heard.push(g.name); }
+    if (dist <= reach) { hearNoise(g, x, y, kind); heard.push(g.name); }
   }
   return heard;
 }
@@ -55,7 +56,7 @@ export function updateBolts(bolts, dt, guards) {
     if (b.t >= b.dur) {
       b.done = true;
       bolts.landed.push({ x: b.tx, y: b.ty, age: 0 });
-      landings.push({ x: b.tx, y: b.ty, heard: emitNoise(guards, b.tx, b.ty, 262) });
+      landings.push({ x: b.tx, y: b.ty, heard: emitNoise(guards, b.tx, b.ty, 262, 'bolt') });
     }
   }
   bolts.flying = bolts.flying.filter((b) => !b.done);

@@ -49,6 +49,7 @@ export function makeAudio() {
       pumpGain.gain.linearRampToValueAtTime(on ? 0.34 : 0, ctx.currentTime + 0.8);
     },
     step(masked, steel) { if (!masked) blip(steel ? 210 : 120, 0.07, 'triangle', steel ? 0.10 : 0.05, 70); },
+    guardStep(vol) { blip(88, 0.09, 'triangle', 0.02 + vol * 0.07, 55); },
     bolt() { blip(1900, 0.16, 'square', 0.06, 900); blip(2600, 0.1, 'sine', 0.08, 1500); },
     tape() { blip(660, 0.14, 'sine', 0.16); setTimeout(() => blip(990, 0.2, 'sine', 0.16), 110); },
     alarm() { blip(880, 0.32, 'sawtooth', 0.14, 620); },

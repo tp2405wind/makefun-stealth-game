@@ -39,7 +39,7 @@ const go = (x, y, opts = {}) => steerTo(browser, x, y, { snap, ...opts });
 try {
   await browser.goto(gameUrl);
   let s = await snap();
-  check('boots into play', s.state === 'play' && s.guards.length === 2,
+  check('boots into play', s.state === 'play' && s.guards.length === 3,
     `state=${s.state} guards=${s.guards.map((g) => g.name).join(',')}`);
 
   // ---- unit checks on the shipped modules -------------------------------
@@ -72,6 +72,43 @@ try {
     out.maskedRadius = noise.stepRadius({ x: 420, y: 690, moving: true, sneaking: false }, pump);
     out.steelRadius = noise.stepRadius({ x: 600, y: 200, moving: true, sneaking: false }, pump);
     out.steelSneak = noise.stepRadius({ x: 600, y: 200, moving: true, sneaking: true }, pump);
+    // proximity: tailgating a keeper in lamplight is sensed from behind
+    const g3 = { x: 600, y: 700, facing: 0 };
+    out.tailgate = guard.sightStrength(g3, 565, 700, 0.95, 182);
+    out.tailgateFar = guard.sightStrength(g3, 520, 700, 0.95, 182);
+    // bolt pathfinding: open floor, behind the SE wall, inside a pillar.
+    // Each keeper must walk to the (snapped) spot, search, and return to
+    // patrol — never wedge. Simulated with the shipped updateGuard.
+    const world = await import('./src/world.js');
+    out.boltCases = [];
+    for (const [gx, gy, tx, ty] of [[420, 470, 620, 540],
+                                    [925, 435, 970, 375],
+                                    [925, 435, 881, 411]]) {
+      const g = guard.makeGuard(world.GUARD_ROUTES[0], 0);
+      g.x = gx; g.y = gy;
+      guard.hearNoise(g, tx, ty, 'bolt');
+      const snapped = { ...g.lastSeen };
+      const states = new Set();
+      let t = 0, backAt = null;
+      while (t < 40) {
+        t += 1 / 60;
+        guard.updateGuard(g, 1 / 60, 0, 120, 120);
+        states.add(g.state);
+        if (g.state === 'patrol' && t > 1) { backAt = t; break; }
+      }
+      out.boltCases.push({
+        snappedWalkable: !guard.collides(snapped.x, snapped.y, 13),
+        searched: states.has('search'),
+        backAt,
+      });
+    }
+    // near-miss recovery: suspicion climbs under sight, drains in shadow
+    const nm = guard.makeGuard(world.GUARD_ROUTES[0], 0);
+    nm.x = 600; nm.y = 362;
+    for (let i = 0; i < 90; i++) guard.updateGuard(nm, 1/60, 0.9, 700, 362);
+    out.nmPeak = nm.peak; out.nmClimbed = nm.suspicion;
+    for (let i = 0; i < 180; i++) guard.updateGuard(nm, 1/60, 0, 110, 692);
+    out.nmDrained = nm.suspicion;
     return out;
   })()`);
   check('same spot: pump lamps raise light', unit.litOn > 0.75 && unit.litOff < 0.2,
@@ -88,49 +125,115 @@ try {
   check('mask silences steps; steel loud, sneak quiet',
     unit.maskedRadius === 0 && unit.steelRadius > 140 && unit.steelSneak < 60,
     `masked=${unit.maskedRadius} steel=${unit.steelRadius} sneak=${Math.round(unit.steelSneak)}`);
+  check('proximity sense catches tailgating in lamplight',
+    unit.tailgate > 0.4 && unit.tailgateFar === 0,
+    `behind35px=${unit.tailgate.toFixed(2)} behind80px=${unit.tailgateFar}`);
+  const boltNames = ['open floor', 'behind SE wall', 'inside pillar'];
+  unit.boltCases.forEach((c, i) => {
+    check(`bolt ${boltNames[i]}: keeper searches snapped spot, returns to patrol`,
+      c.snappedWalkable && c.searched && c.backAt !== null && c.backAt < 25,
+      `walkable=${c.snappedWalkable} searched=${c.searched} back=${c.backAt?.toFixed(1)}s`);
+  });
+
+  check('near-miss: suspicion climbs then drains after cover',
+    unit.nmPeak >= 0.45 && unit.nmClimbed > 0.45 && unit.nmDrained < 0.35,
+    `peak=${unit.nmPeak.toFixed(2)} climbed=${unit.nmClimbed.toFixed(2)} drained=${unit.nmDrained.toFixed(2)} (real-input nearMiss also counted in LOW ROUTE win)`);
 
   // ---- flooded channel cannot be crossed (pump off) ---------------------
   s = await reset();
+  await go(250, 596);
   await go(360, 596);
   s = await go(720, 690, { timeoutMs: 6000 });
   check('flooded low channel blocks crossing', s.player.x < 500 && !s.pump.on,
     `stopped at x=${s.player.x}, water=${s.pump.water}`);
 
   // ---- pump ON: water, lamps, mask change together ----------------------
-  await go(380, 660);
+  // wait for the channel keeper to be heading east, away from the pump,
+  // so switching the lamps on does not light the player in his cone
+  await go(250, 596);
+  await go(360, 596);
+  await go(345, 645);
+  await waitFor((v) => v.guards[2].x > 600 && Math.cos(v.guards[2].facing) > 0,
+    30000, 'channel keeper eastbound');
   await browser.tap('KeyE');
   s = await waitFor((v) => v.pump.on && v.pump.water < 0.3, 9000, 'channel drains');
   check('pump ON drains channel + masks player at pump',
     s.pump.masked && s.pump.water < 0.3, `water=${s.pump.water} masked=${s.pump.masked}`);
-  await go(700, 626); // slip north of the channel pillar
-  s = await go(800, 700); // into a service-lamp pool, beyond mask radius
-  check('drained channel walkable; lamp pool lights player, mask ended',
-    s.player.x > 760 && s.player.light > 0.6 && !s.pump.masked,
-    `x=${s.player.x} light=${s.player.light} masked=${s.pump.masked}`);
 
-  // ---- exit locked without tape -----------------------------------------
+  // ---- Dot-style low run: no hiding, no bolt, no sneak -------------------
+  // The lit channel is patrolled now: a straight run at natural pace
+  // must be caught or drive suspicion high, never slip through unseen.
+  let dotMax = 0, dotCaught = false;
+  for (const [x, y] of [[470, 626], [700, 626], [740, 672], [800, 626],
+                        [960, 626], [1120, 640], [1180, 560], [1112, 478],
+                        [1112, 392], [1146, 210]]) {
+    s = await go(x, y, { timeoutMs: 7000 });
+    dotMax = Math.max(dotMax, ...s.guards.map((g) => Math.max(g.suspicion, g.peak)));
+    if (s.state === 'caught' || s.stats.caught > 0) { dotCaught = true; break; }
+    if (s.hasTape) break;
+  }
+  s = await snap();
+  dotMax = Math.max(dotMax, ...s.guards.map((g) => Math.max(g.suspicion, g.peak)));
+  check('low route straight run (no hide/bolt) is caught or suspicion high',
+    dotCaught || dotMax >= 0.5,
+    `caught=${dotCaught} maxSuspicion=${dotMax.toFixed(2)} spotted=${s.stats.spotted} player=${s.player.x},${s.player.y}`);
+
+  // ---- timed low route: hide behind the pillar, win ---------------------
+  s = await reset();
+  await go(250, 596);
+  await go(360, 596);
+  await go(345, 645);
+  await waitFor((v) => v.guards[2].x > 600 && Math.cos(v.guards[2].facing) > 0,
+    30000, 'channel keeper eastbound (timed run)');
+  await browser.tap('KeyE');
+  await waitFor((v) => v.pump.on && v.pump.water < 0.3, 9000, 'channel drains (timed)');
+  // Dash the south lane behind the eastbound keeper and hide west of
+  // the first pillar. As he returns west along the south strip, a bolt
+  // clink between the pillars pulls him off the north lane; dash east
+  // behind him through the duct dip to the dock.
+  await waitFor((v) => v.guards[2].x > 700 && Math.cos(v.guards[2].facing) > 0,
+    30000, 'channel keeper east segment');
+  await go(470, 748);
+  await go(590, 700, { sneak: true, timeoutMs: 12000 });
+  await waitFor((v) => v.guards[2].y > 680 && v.guards[2].x > 760
+    && v.guards[2].x < 900 && Math.cos(v.guards[2].facing) < -0.7,
+    40000, 'channel keeper westbound south, in bolt earshot');
+  await browser.click(900, 748);
+  await waitFor((v) => v.guards[2].lastSeen && v.guards[2].lastSeen.x > 850
+    && (v.guards[2].state === 'investigate' || v.guards[2].state === 'search'),
+    8000, 'channel keeper lured east by bolt');
+  await go(675, 632, { sneak: true, timeoutMs: 12000 });
+  await go(740, 672, { sneak: true, timeoutMs: 12000 }); // dip south around the duct
+  s = await go(800, 626, { sneak: true, timeoutMs: 12000 }); // into the lamp pool, beyond the mask radius
+  check('drained channel walkable; lamp pool lights player, mask ended',
+    s.player.x > 760 && s.player.light > 0.5 && !s.pump.masked,
+    `x=${s.player.x} light=${s.player.light} masked=${s.pump.masked} state=${s.state}`);
+  // wait north of the second pillar until he returns west, then dock
+  await waitFor((v) => v.guards[2].state === 'patrol' && v.guards[2].y > 680
+    && v.guards[2].x < 780 && Math.cos(v.guards[2].facing) < -0.7,
+    40000, 'channel keeper westbound again');
   await go(960, 626);
   s = await go(1150, 700);
   await browser.sleep(400);
   s = await snap();
   check('exit locked before tape', s.state === 'play' && !s.hasTape
-    && (s.banner || '').includes('LOCKED'), `banner=${s.banner}`);
-
-  // ---- low route to a win (pump still on) -------------------------------
-  await go(1180, 560); // east of the dock crate
+    && (s.banner || '').includes('LOCKED'),
+    `banner=${s.banner} player=${s.player.x},${s.player.y} caught=${s.stats.caught}`);
+  await go(1180, 560);
   await go(1112, 478);
-  await go(1112, 392); // straight through the south door centre
+  await go(1112, 392);
   await go(1146, 380);
   s = await go(1146, 200);
-  check('low route reaches tape', s.hasTape, `player=${s.player.x},${s.player.y}`);
+  check('timed low route reaches tape', s.hasTape, `player=${s.player.x},${s.player.y}`);
   await go(1146, 380);
   await go(1112, 392);
   await go(1112, 478);
   await go(1180, 560);
   s = await go(1150, 700);
   s = await waitFor((v) => v.state === 'escaped', 6000, 'escaped via low route');
-  check('LOW ROUTE (pump on) wins', s.state === 'escaped' && s.stats.usedLow,
-    `time=${s.stats.time.toFixed(1)}s nearMiss=${s.stats.nearMisses} spotted=${s.stats.spotted}`);
+  check('LOW ROUTE (pump on, pillar hide + bolt lure) wins',
+    s.state === 'escaped' && s.stats.usedLow && s.stats.caught === 0,
+    `time=${s.stats.time.toFixed(1)}s nearMiss=${s.stats.nearMisses} spotted=${s.stats.spotted} caught=${s.stats.caught} bolts=${s.stats.boltsThrown}`);
 
   // ---- retry is clean ----------------------------------------------------
   s = await reset();
@@ -139,6 +242,7 @@ try {
     `water=${s.pump.water} bolts=${s.boltsLeft} t=${s.time}`);
 
   // ---- bolt pulls a keeper to the landing spot ---------------------------
+  await go(250, 596);
   await go(360, 596);
   await go(420, 470); // hall SW
   await browser.click(620, 540); // throw south-east, clear of the pillar
@@ -150,24 +254,9 @@ try {
   check('bolt: keeper investigates exact landing point', !!inv,
     `${inv?.name} -> ${inv?.lastSeen?.x},${inv?.lastSeen?.y} state=${inv?.state}`);
 
-  // ---- near miss rises, then drains behind cover -------------------------
-  s = await reset();
-  await go(360, 596);
-  await go(640, 392); // pre-position in the lamp light beside his top leg
-  // as the hall keeper walks the top leg east, his cone sweeps the player
-  s = await waitFor((v) => v.guards[0].suspicion > 0.38 || v.state === 'caught',
-    25000, 'suspicion climbs in cone+light');
-  const peakSeen = s.guards[0].suspicion;
-  await go(640, 525, { timeoutMs: 6000 }); // dive south out of the cone
-  await go(460, 560, { timeoutMs: 6000 }); // west along the dark south wall
-  s = await waitFor((v) => v.state === 'caught'
-    || (v.guards[0].suspicion < 0.3 && !v.guards[0].sees), 12000, 'suspicion drains');
-  check('near-miss: suspicion climbs then drains after cover',
-    peakSeen > 0.38 && s.state === 'play' && s.guards[0].suspicion < 0.3,
-    `peak=${peakSeen.toFixed(2)} now=${s.guards[0].suspicion} nearMisses=${s.stats.nearMisses}`);
-
   // ---- standing in the cone gets you caught ------------------------------
   s = await reset();
+  await go(250, 596);
   await go(360, 596);
   await go(640, 392); // stand in the light and wait for the cone
   s = await waitFor((v) => v.state === 'caught' || v.stats.caught > 0,

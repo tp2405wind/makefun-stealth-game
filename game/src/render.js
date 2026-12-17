@@ -70,6 +70,16 @@ function drawFloors(ctx, game) {
   // flood depth marks on the channel wall
   ctx.font = '700 12px system-ui,sans-serif'; ctx.fillStyle = 'rgba(180,220,230,.75)';
   ctx.fillText('1.2m', 452, 632); ctx.fillText('0.6m', 452, 692); ctx.fillText('0m', 452, 750);
+  // the two routes, painted on the floor so a thumbnail reads the choice
+  ctx.font = '900 18px system-ui,sans-serif';
+  ctx.fillStyle = 'rgba(3,10,16,.55)';
+  ctx.fillText('HIGH ROUTE · STEEL = LOUD · SHADOW ›››', 343, 267);
+  ctx.fillStyle = 'rgba(255,220,160,.85)';
+  ctx.fillText('HIGH ROUTE · STEEL = LOUD · SHADOW ›››', 342, 266);
+  ctx.fillStyle = 'rgba(3,10,16,.55)';
+  ctx.fillText('LOW ROUTE · PUMP = SILENT · LIT + KEEPER ›››', 481, 763);
+  ctx.fillStyle = 'rgba(160,235,255,.9)';
+  ctx.fillText('LOW ROUTE · PUMP = SILENT · LIT + KEEPER ›››', 480, 762);
 }
 
 function drawWater(ctx, game) {
@@ -136,6 +146,7 @@ function drawLampPools(ctx, game) {
 
 function drawBlockers(ctx) {
   for (const b of BLOCKERS) {
+    if (b.kind === 'pump') continue; // the pump body is drawn by drawPump
     if (b.kind === 'wall') {
       ctx.fillStyle = C.wall; ctx.fillRect(b.x, b.y, b.w, b.h);
       ctx.fillStyle = C.wallTop; ctx.fillRect(b.x, b.y, b.w, Math.min(6, b.h));
@@ -206,6 +217,9 @@ function drawPump(ctx, game) {
   }
   label(ctx, game.pump.on ? 'PUMP ON' : 'PUMP [E]', x, y - 44,
     game.pump.on ? C.good : C.ink, 15);
+  if (!game.pump.on) {
+    label(ctx, 'STAND HERE + E: DRAIN LOW ROUTE', x + 40, y - 76, C.sodium, 13);
+  }
 }
 
 function drawTapeAndExit(ctx, game) {
@@ -255,12 +269,24 @@ function drawGuard(ctx, g, game) {
   ctx.fillStyle = coneColor + (g.sees ? '0.42)' : '0.30)');
   ctx.fill();
   ctx.strokeStyle = coneColor + '0.95)'; ctx.lineWidth = 2.5; ctx.stroke();
-  // body: dark keeper with a lamp
+  // body: dark keeper with a lamp; red shoulders separate him from the
+  // yellow-coated player even at thumbnail size
   ctx.fillStyle = 'rgba(0,0,0,.5)';
   ctx.beginPath(); ctx.ellipse(g.x + 3, g.y + 15, 17, 7, 0, 0, Math.PI * 2); ctx.fill();
+  if (g.name === 'CHANNEL' && game.pump.water > 0.35) { // wading the flood
+    ctx.strokeStyle = 'rgba(190,240,255,.6)'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(g.x, g.y + 8, 24, 10, 0, 0, Math.PI * 2); ctx.stroke();
+  }
   ctx.fillStyle = '#1d2f4a';
   ctx.beginPath(); ctx.arc(g.x, g.y, 16, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#05090f'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = '#c22e2e';
+  for (const side of [-1, 1]) {
+    const a = g.facing + side * 1.9;
+    ctx.beginPath();
+    ctx.arc(g.x + Math.cos(a) * 12, g.y + Math.sin(a) * 12, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = '#e8b98a'; // head
   ctx.beginPath(); ctx.arc(g.x, g.y - 2, 8.5, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#05090f'; ctx.lineWidth = 2; ctx.stroke();
@@ -277,6 +303,7 @@ function drawGuard(ctx, g, game) {
   if (g.sees) label(ctx, `SEEN ${Math.round(g.suspicion * 100)}%`, g.x, g.y - 30, C.bad, 15);
   else if (searching) label(ctx, 'SEARCHING', g.x, g.y - 30, C.warn, 14);
   else if (g.suspicion > 0.12) label(ctx, `? ${Math.round(g.suspicion * 100)}%`, g.x, g.y - 30, C.warn, 14);
+  else label(ctx, 'KEEPER', g.x, g.y - 30, '#b9d2e8', 12);
   // last-seen marker while investigating
   if (searching && g.lastSeen) {
     ctx.strokeStyle = C.warn; ctx.lineWidth = 2.5;
@@ -298,6 +325,8 @@ function drawPlayer(ctx, game) {
   }
   ctx.fillStyle = 'rgba(0,0,0,.5)';
   ctx.beginPath(); ctx.ellipse(p.x + 3, p.y + 16, 17, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(p.x, p.y, 21, 0, Math.PI * 2); ctx.stroke();
   // bright rain coat, hard outline: readable at thumbnail size
   ctx.fillStyle = '#ffe14d';
   ctx.beginPath(); ctx.arc(p.x, p.y, 16, 0, Math.PI * 2); ctx.fill();
@@ -316,10 +345,11 @@ function drawPlayer(ctx, game) {
     ctx.beginPath(); ctx.roundRect(p.x - 11, p.y + 8, 22, 13, 3); ctx.fill();
     ctx.strokeStyle = '#5c0d08'; ctx.lineWidth = 2; ctx.stroke();
   }
+  label(ctx, 'YOU', p.x, p.y - 32, '#ffffff', 13);
   const seen = game.guards.some((g) => g.sees);
-  if (seen) label(ctx, 'SEEN', p.x, p.y - 32, C.bad, 15);
-  else if (game.pump.masks(p.x, p.y)) label(ctx, 'MASKED', p.x, p.y - 32, C.good, 15);
-  else if (game.playerLight < 0.24) label(ctx, 'HIDDEN', p.x, p.y - 32, '#bfe8ff', 14);
+  if (seen) label(ctx, 'SEEN', p.x, p.y + 46, C.bad, 15);
+  else if (game.pump.masks(p.x, p.y)) label(ctx, 'MASKED', p.x, p.y + 46, C.good, 15);
+  else if (game.playerLight < 0.24) label(ctx, 'HIDDEN', p.x, p.y + 46, '#bfe8ff', 14);
 }
 
 function drawBolts(ctx, game) {
@@ -376,8 +406,8 @@ function drawHud(ctx, game) {
   ctx.fillText('EYE', 1036, 37);
   // hint strip
   ctx.fillStyle = '#08161f'; ctx.fillRect(0, VIEW.bottom, VIEW.w, VIEW.h - VIEW.bottom);
-  ctx.font = '600 14px system-ui,sans-serif'; ctx.fillStyle = C.ink2;
-  ctx.fillText('WASD move · SHIFT sneak · E pump on/off · CLICK throw bolt · R retry — pump roar masks steps but lights the low route', 18, VIEW.bottom + 15);
+  ctx.font = '800 16px system-ui,sans-serif'; ctx.fillStyle = C.ink;
+  ctx.fillText('WASD move · SHIFT sneak · E at pump: drain low route · CLICK bolt: lure a keeper · R retry', 18, VIEW.bottom + 15);
 }
 
 function drawEndCard(ctx, game) {
@@ -423,7 +453,6 @@ export function draw(ctx, game) {
   ctx.fillText('STEEL CATWALK', 330, 84);
   ctx.fillText('BROADCAST ROOM', 970, 84);
   ctx.fillText('PUMP HALL', 330, 330);
-  ctx.fillText('LOW CHANNEL', 700, 758);
   // transient banner (near miss, tape taken, locked exit...)
   if (game.banner && game.time < game.banner.until) {
     label(ctx, game.banner.text, game.banner.x, game.banner.y, game.banner.color, 17);

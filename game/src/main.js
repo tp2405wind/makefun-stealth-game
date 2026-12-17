@@ -152,10 +152,21 @@ function update(dt) {
     const result = updateGuard(g, dt, sight, p.x, p.y);
     if (g.sees) anySeen = true;
     // near miss: suspicion peaked high, then broke and drained away
-    if (g.peak >= 0.5 && before > g.suspicion && g.suspicion < 0.3 && !g.sees) {
+    if (g.peak >= 0.45 && before > g.suspicion && g.suspicion < 0.35 && !g.sees) {
       game.stats.nearMisses += 1;
       banner(`NEAR MISS ${Math.round(g.peak * 100)}%`, g.x, g.y - 62, '#ff8a2a', 2.4);
       g.peak = 0;
+    }
+    if (g.suspicion <= 0 && !g.sees) g.peak = 0; // stale peak never counts later
+    // keeper footsteps are audible unless the pump roar drowns them:
+    // sound tells you where a keeper is before his cone does
+    g.stepClock -= dt;
+    if (g.stepClock <= 0 && g.state !== 'search') {
+      g.stepClock = g.state === 'investigate' ? 0.36 : 0.46;
+      const dist = Math.hypot(g.x - p.x, g.y - p.y);
+      if (dist < 300 && !game.pump.masks(p.x, p.y)) {
+        audio.guardStep(1 - dist / 300);
+      }
     }
     if (result === 'caught') {
       game.state = 'caught';
