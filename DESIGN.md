@@ -30,8 +30,11 @@
    state (every state also has a word).
 8. **Responsive.** Canvas 1280×800 logical, CSS-scaled to fit any viewport
    without cropping; keyboard + mouse primary, click-to-throw for bolts.
-9. **Screenshot scenes.** 01 cover: pump on, player at a pillar's shadow
-   edge inside the noise mask, cone cut by the pillar, tape and EXIT in
-   frame. 02: pump off at the fork, low channel flooded, steel catwalk dry.
-   03: near miss, guard searching the last-seen point, bolt ring beyond the
-   cover. 04: escaped card beside the boat, route stats, floor still visible.
+9. **Screenshot scenes.** 01 cover: pump on, player masked at a channel
+   pillar, bolt clink pulling the channel keeper east, tape and EXIT in
+   frame. 02: pump off at the fork, low channel flooded with its keeper
+   wading, steel catwalk dry above — routes read from water, lamps and
+   worn chevrons, never slogans painted on the floor. 03: visual near
+   miss, keeper searching the glimpse point, player hidden behind the
+   pillar, bodies separated. 04: escaped card clear of the boat, HUD
+   objective flipped and clock frozen at the card time.

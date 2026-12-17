@@ -80,7 +80,7 @@ export const LAMPS = [
   { x: 920, y: 640, r: 185, color: '#ffc46b', circuit: 'pump', strength: 0.95 },
 ];
 
-export const PUMP = { x: 380, y: 692, maskRadius: 360, useRadius: 78 };
+export const PUMP = { x: 380, y: 692, maskRadius: 210, useRadius: 78 };
 export const FLOOD = { x: 470, y: 608, w: 520, h: 158 }; // impassable while deep
 export const TAPE = { x: 1146, y: 176, takeRadius: 40 };
 export const EXIT = { x: 1084, y: 676, w: 164, h: 88 };
@@ -113,6 +113,12 @@ export const GUARD_ROUTES = [
       { x: 745, y: 706 }, { x: 805, y: 706 },
       { x: 805, y: 632 }, { x: 895, y: 632 },
       { x: 960, y: 706 },
+      // return leg weaves back west the same way — never along the
+      // south frame edge, and the north lane is watched both ways
+      { x: 895, y: 632 }, { x: 805, y: 632 },
+      { x: 805, y: 706 }, { x: 745, y: 706 },
+      { x: 675, y: 632 }, { x: 595, y: 632 },
+      { x: 595, y: 706 }, { x: 470, y: 706 },
     ],
   },
 ];

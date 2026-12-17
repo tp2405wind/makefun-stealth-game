@@ -12,9 +12,14 @@ drains open while the pump's roar swallows your footsteps — but the same
 circuit switches on the service lamps over that route, so you cross lit.
 Leave it off and the channel stays flooded shut; the dry way is the steel
 catwalk, where every step rings unless you sneak through the shadow
-between sodium lamps. Three keepers patrol — hall, catwalk, and the drained channel itself, investigate what they glimpse
-or hear, and search the last place they saw you. Three thrown bolts are
-your only tool: a clink pulls a keeper to the exact spot it lands.
+between sodium lamps. Three keepers patrol — hall, catwalk, and the
+drained channel itself, where the wet grating is slippery, splashes carry,
+and the keeper's lamp sweeps wider: running the lit channel straight,
+without timing, cover or a bolt, gets you caught. A partial glimpse sends
+a keeper to the glimpse point to search; break sight behind cover and the
+meter drains — that recovery is the near miss, and only a keeper who
+actually saw you can grant one. Three thrown bolts are your only tool: a
+clink pulls a keeper to the exact spot it lands, snapped to walkable floor.
 
 Light is physical: lamp pools and vision cones are clipped by the same
 pillars and machinery that block sight, so shadow is a place you stand,

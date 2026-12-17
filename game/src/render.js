@@ -70,16 +70,20 @@ function drawFloors(ctx, game) {
   // flood depth marks on the channel wall
   ctx.font = '700 12px system-ui,sans-serif'; ctx.fillStyle = 'rgba(180,220,230,.75)';
   ctx.fillText('1.2m', 452, 632); ctx.fillText('0.6m', 452, 692); ctx.fillText('0m', 452, 750);
-  // the two routes, painted on the floor so a thumbnail reads the choice
-  ctx.font = '900 18px system-ui,sans-serif';
-  ctx.fillStyle = 'rgba(3,10,16,.55)';
-  ctx.fillText('HIGH ROUTE · STEEL = LOUD · SHADOW ›››', 343, 267);
-  ctx.fillStyle = 'rgba(255,220,160,.85)';
-  ctx.fillText('HIGH ROUTE · STEEL = LOUD · SHADOW ›››', 342, 266);
-  ctx.fillStyle = 'rgba(3,10,16,.55)';
-  ctx.fillText('LOW ROUTE · PUMP = SILENT · LIT + KEEPER ›››', 481, 763);
-  ctx.fillStyle = 'rgba(160,235,255,.9)';
-  ctx.fillText('LOW ROUTE · PUMP = SILENT · LIT + KEEPER ›››', 480, 762);
+  // The two routes read from the place itself, not painted slogans:
+  // worn amber chevrons along the dry catwalk edge, cyan flow chevrons
+  // on the channel bed pointing downstream toward the dock.
+  const chevrons = (y, xs, color) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    for (const x of xs) {
+      ctx.beginPath();
+      ctx.moveTo(x, y - 11); ctx.lineTo(x + 14, y); ctx.lineTo(x, y + 11);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+  };
+  chevrons(258, [380, 470, 560, 650, 740, 830], 'rgba(255,182,72,.5)');
+  chevrons(748, [520, 610, 700, 790, 880], 'rgba(110,220,240,.45)');
 }
 
 function drawWater(ctx, game) {
@@ -218,7 +222,7 @@ function drawPump(ctx, game) {
   label(ctx, game.pump.on ? 'PUMP ON' : 'PUMP [E]', x, y - 44,
     game.pump.on ? C.good : C.ink, 15);
   if (!game.pump.on) {
-    label(ctx, 'STAND HERE + E: DRAIN LOW ROUTE', x + 40, y - 76, C.sodium, 13);
+    label(ctx, 'E — DRAIN CHANNEL', x + 30, y - 76, C.sodium, 13);
   }
 }
 
@@ -264,7 +268,7 @@ function drawTapeAndExit(ctx, game) {
 function drawGuard(ctx, g, game) {
   const searching = g.state === 'search' || g.state === 'investigate';
   const coneColor = g.sees ? 'rgba(255,69,69,' : searching ? 'rgba(255,138,42,' : C.cone;
-  const pts = conePolygon(g.x, g.y, g.facing, CONE_HALF, CONE_RANGE);
+  const pts = conePolygon(g.x, g.y, g.facing, g.coneHalf ?? CONE_HALF, g.coneRange ?? CONE_RANGE);
   poly(ctx, pts);
   ctx.fillStyle = coneColor + (g.sees ? '0.42)' : '0.30)');
   ctx.fill();
@@ -347,9 +351,10 @@ function drawPlayer(ctx, game) {
   }
   label(ctx, 'YOU', p.x, p.y - 32, '#ffffff', 13);
   const seen = game.guards.some((g) => g.sees);
-  if (seen) label(ctx, 'SEEN', p.x, p.y + 46, C.bad, 15);
-  else if (game.pump.masks(p.x, p.y)) label(ctx, 'MASKED', p.x, p.y + 46, C.good, 15);
-  else if (game.playerLight < 0.24) label(ctx, 'HIDDEN', p.x, p.y + 46, '#bfe8ff', 14);
+  const ly = p.y > 716 ? p.y - 62 : p.y + 46; // never clipped by the hint strip
+  if (seen) label(ctx, 'SEEN', p.x, ly, C.bad, 15);
+  else if (game.pump.masks(p.x, p.y)) label(ctx, 'MASKED', p.x, ly, C.good, 15);
+  else if (game.playerLight < 0.24) label(ctx, 'HIDDEN', p.x, ly, '#bfe8ff', 14);
 }
 
 function drawBolts(ctx, game) {
@@ -379,31 +384,39 @@ function drawHud(ctx, game) {
   ctx.fillText('FLOATLINE', 18, 27);
   ctx.font = '700 13px system-ui,sans-serif'; ctx.fillStyle = C.ink2;
   ctx.fillText('CA TRIỀU MẤT ĐIỆN', 168, 28);
-  // objective
+  // objective (escaped/caught replace it — never stale after the run ends)
   ctx.font = '800 17px system-ui,sans-serif';
-  ctx.fillStyle = game.hasTape ? C.exit : '#ff8a80';
-  ctx.fillText(game.hasTape ? 'TAPE TAKEN → REACH THE BOAT' : 'TAKE THE RED TAPE → THEN THE BOAT', 330, 27);
-  // pump + water gauge
-  const px = 792;
+  const objective = game.state === 'escaped' ? 'ESCAPED — TAPE RECOVERED'
+    : game.state === 'caught' ? 'CAUGHT — THE KEEPERS GOT YOU'
+    : game.hasTape ? 'TAPE TAKEN → REACH THE BOAT'
+    : 'TAKE THE RED TAPE → THEN THE BOAT';
+  ctx.fillStyle = game.state === 'escaped' || game.hasTape ? C.exit
+    : game.state === 'caught' ? C.bad : '#ff8a80';
+  ctx.fillText(objective, 330, 27);
+  // pump + water gauge, kept clear of the BOLTS block at x=1090
+  const px = 776;
   ctx.font = '800 14px system-ui,sans-serif';
   ctx.fillStyle = game.pump.on ? C.good : C.ink2;
-  ctx.fillText(game.pump.on ? 'PUMP ON — steps masked, lamps lit' : 'PUMP OFF — channel flooded', px, 18);
-  ctx.fillStyle = '#12262f'; ctx.fillRect(px, 30, 190, 12);
-  ctx.fillStyle = '#2e9ec4'; ctx.fillRect(px, 30, 190 * game.pump.water, 12);
-  ctx.strokeStyle = 'rgba(232,242,244,.5)'; ctx.lineWidth = 1; ctx.strokeRect(px, 30, 190, 12);
+  const pumpLabel = game.pump.on ? 'PUMP ON — masked · lit' : 'PUMP OFF — flooded';
+  ctx.fillText(pumpLabel, px, 18);
+  const pumpRight = px + ctx.measureText(pumpLabel).width;
+  ctx.fillStyle = '#12262f'; ctx.fillRect(px, 30, 172, 12);
+  ctx.fillStyle = '#2e9ec4'; ctx.fillRect(px, 30, 172 * game.pump.water, 12);
+  ctx.strokeStyle = 'rgba(232,242,244,.5)'; ctx.lineWidth = 1; ctx.strokeRect(px, 30, 172, 12);
   // bolts + timer + eye
   ctx.font = '800 15px system-ui,sans-serif'; ctx.fillStyle = C.ink;
-  ctx.fillText(`BOLTS ${'●'.repeat(game.bolts.left)}${'○'.repeat(3 - game.bolts.left)}`, 1072, 18);
+  ctx.fillText(`BOLTS ${'●'.repeat(game.bolts.left)}${'○'.repeat(3 - game.bolts.left)}`, 1090, 18);
+  game.hudLayout = { objective, pumpRight: Math.round(pumpRight), boltsX: 1090 };
   const t = game.time;
   ctx.font = '800 15px ui-monospace,Menlo,monospace';
   ctx.fillText(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`, 1188, 18);
   const worst = Math.max(...game.guards.map((g) => g.suspicion));
-  ctx.fillStyle = '#12262f'; ctx.fillRect(1072, 30, 176, 12);
+  ctx.fillStyle = '#12262f'; ctx.fillRect(1090, 30, 158, 12);
   ctx.fillStyle = worst > 0.66 ? C.bad : worst > 0.33 ? C.warn : C.good;
-  ctx.fillRect(1072, 30, 176 * worst, 12);
-  ctx.strokeStyle = 'rgba(232,242,244,.5)'; ctx.strokeRect(1072, 30, 176, 12);
+  ctx.fillRect(1090, 30, 158 * worst, 12);
+  ctx.strokeStyle = 'rgba(232,242,244,.5)'; ctx.strokeRect(1090, 30, 158, 12);
   ctx.fillStyle = C.ink2; ctx.font = '700 11px system-ui,sans-serif';
-  ctx.fillText('EYE', 1036, 37);
+  ctx.fillText('EYE', 1054, 37);
   // hint strip
   ctx.fillStyle = '#08161f'; ctx.fillRect(0, VIEW.bottom, VIEW.w, VIEW.h - VIEW.bottom);
   ctx.font = '800 16px system-ui,sans-serif'; ctx.fillStyle = C.ink;
@@ -412,7 +425,7 @@ function drawHud(ctx, game) {
 
 function drawEndCard(ctx, game) {
   const s = game.stats;
-  const x = 862, y = 436, w = 378, h = 212;
+  const x = 596, y = 448, w = 378, h = 212; // clear of the boat + YOU label
   ctx.fillStyle = 'rgba(5,18,26,.94)';
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.fill();
   ctx.strokeStyle = C.exit; ctx.lineWidth = 3; ctx.stroke();

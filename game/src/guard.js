@@ -23,13 +23,18 @@ export function makeGuard(route, phase = 0) {
     wp: (phase + 1) % route.points.length,
     state: 'patrol',       // patrol | investigate | search | return
     suspicion: 0,          // 0..1, 1 = caught
-    peak: 0,               // highest suspicion this encounter
+    peak: 0,               // highest suspicion this encounter (any source)
+    visualPeak: 0,         // highest suspicion while actually seeing you
+    sawPlayer: false,      // direct sight this encounter (near-miss gate)
+    coneHalf: route.name === 'CHANNEL' ? 1.05 : CONE_HALF,
+    coneRange: route.name === 'CHANNEL' ? 344 : CONE_RANGE,
+    alertRate: route.name === 'CHANNEL' ? 1.9 : 1,
     sees: false,
     lastSeen: null,        // {x,y} most recent sighting or noise (walkable)
     heardAt: null,
     wait: 0,               // scan pause timer
     scanBase: 0,
-    speed: route.name === 'CHANNEL' ? 92 : 82,
+    speed: route.name === 'CHANNEL' ? 112 : 82,
     r: 15,
     path: [],              // remaining waypoints for investigate/return
     pathTarget: null,      // where the current path leads
@@ -48,19 +53,22 @@ export function makeGuard(route, phase = 0) {
 export function sightStrength(guard, px, py, light, playerSpeed) {
   const dx = px - guard.x, dy = py - guard.y;
   const dist = Math.hypot(dx, dy);
-  if (dist > CONE_RANGE) return 0;
+  const range = guard.coneRange ?? CONE_RANGE;
+  if (dist > range) return 0;
   if (!lineOfSight(guard.x, guard.y, px, py)) return 0;
   let strength = 0;
+  const half = guard.coneHalf ?? CONE_HALF;
   const gap = Math.abs(angleGap(Math.atan2(dy, dx), guard.facing));
-  if (gap <= CONE_HALF) {
-    const distFactor = 1.25 - dist / CONE_RANGE;          // closer = faster
-    const edgeFactor = 1 - 0.55 * (gap / CONE_HALF);      // cone edge is softer
+  if (gap <= half) {
+    const distFactor = 1.25 - dist / range;          // closer = faster
+    const edgeFactor = 1 - 0.55 * (gap / half);           // cone edge is softer
     const lightFactor = 0.05 + 1.45 * light;              // shadow really helps
     const moveFactor = playerSpeed > 120 ? 1.15 : playerSpeed > 8 ? 1 : 0.8;
     strength = distFactor * edgeFactor * lightFactor * moveFactor;
   }
-  if (dist < 64) { // peripheral sense: breathing, coat, splashes
-    const near = 1.5 * (1 - dist / 64) * (0.35 + 0.95 * light);
+  const senseR = guard.name === 'CHANNEL' ? 88 : 52; // splashes carry in the channel
+  if (dist < senseR) { // peripheral sense: breathing, coat, splashes
+    const near = 1.25 * (1 - dist / senseR) * (0.35 + 0.95 * light);
     strength = Math.max(strength, near);
   }
   return strength;
@@ -252,9 +260,15 @@ export function hearNoise(g, x, y, kind = 'bolt') {
   if (kind === 'bolt') {
     g.suspicion = Math.max(g.suspicion, 0.5);
   } else {
-    g.suspicion = Math.min(0.6, Math.max(g.suspicion, g.suspicion + 0.07));
+    // splashing steps in the drained channel carry: the channel keeper
+    // locks onto loud running, sneak steps stay a nudge by radius
+    const cap = g.name === 'CHANNEL' ? 0.85 : 0.65;
+    const bump = g.name === 'CHANNEL' ? 0.16 : 0.1;
+    g.suspicion = Math.min(cap, Math.max(g.suspicion, g.suspicion + bump));
   }
   g.peak = Math.max(g.peak, g.suspicion);
+  // Deliberately no sawPlayer/visualPeak here: a bolt clink the keeper
+  // never saw you throw can never become a NEAR MISS on its own.
   if (g.state === 'patrol' || g.state === 'return') setState(g, 'investigate');
   g.wait = 0;
 }
@@ -265,22 +279,34 @@ export function updateGuard(g, dt, sight, px, py) {
   g.sees = sight > 0;
   g.stateT += dt;
   if (g.sees) {
-    g.suspicion = Math.min(1, g.suspicion + sight * 0.5 * dt);
-    g.lastSeen = snapToWalkable(px, py);
+    g.sawPlayer = true;
+    g.suspicion = Math.min(1, g.suspicion + sight * 0.38 * g.alertRate * dt);
+    g.visualPeak = Math.max(g.visualPeak, g.suspicion);
+    // A partial glimpse sends him to the glimpse point; only a near-full
+    // alert (suspicion >= 0.72) tracks you live. Breaking away after a
+    // glimpse is a real recovery, not a homing chase.
+    if (g.suspicion >= 0.72 || g.state === 'patrol' || !g.lastSeen) {
+      g.lastSeen = snapToWalkable(px, py);
+    }
     if (g.suspicion >= 0.4 && g.state === 'patrol') setState(g, 'investigate');
   } else {
     // recovery is real: break sight into shadow and the meter drains
-    const drain = g.state === 'search' ? 0.5 : 0.85;
+    // channel keeper holds an alert: loud steps outpace the drain, so
+    // running the lit channel straight cannot outrun his suspicion
+    const drain = g.name === 'CHANNEL'
+      ? (g.state === 'patrol' ? 0.5 : 0.22)
+      : (g.state === 'search' ? 0.8 : 1.3);
     g.suspicion = Math.max(0, g.suspicion - drain * dt);
   }
   g.peak = Math.max(g.peak, g.suspicion);
   if (g.suspicion >= 1) return 'caught';
-  if (g.suspicion > 0.55 && Math.hypot(px - g.x, py - g.y) < 30) return 'caught';
+  if (g.suspicion > 0.75 && Math.hypot(px - g.x, py - g.y) <= 34.5) return 'caught'; // body contact at high alert
 
   if (g.state === 'patrol') {
     if (g.wait > 0) { // scan pause at a corner: sweep the lamp
       g.wait -= dt;
-      g.facing = g.scanBase + Math.sin(g.wait * 2.4) * 0.85;
+      const sweep = g.name === 'CHANNEL' ? [2.6, 1.38] : [2.4, 0.85];
+      g.facing = g.scanBase + Math.sin(g.wait * sweep[0]) * sweep[1];
     } else {
       const target = g.route[g.wp];
       let arrived;
@@ -298,7 +324,7 @@ export function updateGuard(g, dt, sight, px, py) {
         g.wp = (g.wp + 1) % g.route.length;
         const next = g.route[g.wp];
         g.scanBase = Math.atan2(next.y - g.y, next.x - g.x); // scan the next leg
-        g.wait = 1.15;
+        g.wait = g.name === 'CHANNEL' ? 0.95 : 1.15; // corner check: looks back down the lit channel
         g.path = []; g.pathTarget = null;
       }
     }
@@ -308,18 +334,18 @@ export function updateGuard(g, dt, sight, px, py) {
       g.path = findPath(g.x, g.y, t.x, t.y);
       g.pathTarget = { ...t };
     }
-    const speed = g.suspicion > 0.7 ? 112 : 92;
+    const speed = (g.suspicion > 0.7 ? 104 : 82) * (g.name === 'CHANNEL' ? 1.22 : 1);
     const arrived = followPath(g, dt, speed);
     // walk all the way to the point and search it, even while the meter
     // drains — a keeper who gives up halfway never checks the bolt
     if (arrived || g.stateT > 16 || watchdog(g, dt)) {
       setState(g, 'search');
-      g.wait = 2.3;
+      g.wait = g.name === 'CHANNEL' ? 6 : 2.3; // thorough search: the bolt window
       g.scanBase = g.facing;
     }
   } else if (g.state === 'search') {
     g.wait -= dt;
-    g.facing = g.scanBase + Math.sin((2.3 - g.wait) * 2.1) * 1.15;
+    g.facing = g.scanBase + Math.sin(((g.name === 'CHANNEL' ? 6 : 2.3) - g.wait) * 2.1) * 1.15;
     if (g.sees && g.suspicion >= 0.4) setState(g, 'investigate');
     else if (g.wait <= 0) setState(g, 'return');
   } else { // return: walk a real path back to the nearest route point
@@ -342,7 +368,7 @@ export function updateGuard(g, dt, sight, px, py) {
         const idx = g.returnWp ?? g.wp;
         setState(g, 'patrol');
         g.wp = (idx + 1) % g.route.length;
-        g.peak = 0;
+        g.peak = 0; g.visualPeak = 0; g.sawPlayer = false;
         g.wait = 0;
       }
     }

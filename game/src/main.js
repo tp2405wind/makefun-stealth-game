@@ -65,16 +65,17 @@ function banner(text, x, y, color, secs = 2.2) {
   game.banner = { text, x, y, color, until: game.time + secs };
 }
 
+const BODY_MIN = 34; // player r15 + keeper r16 + a breath: bodies never overlap
 function tryMove(p, dx, dy) {
   const nx = p.x + dx, ny = p.y + dy;
   const blocked = (x, y) => collides(x, y, p.r)
-    || (game.pump.channelBlocked() && game.pump.inFlood(x, y));
+    || (game.pump.channelBlocked() && game.pump.inFlood(x, y))
+    || game.guards.some((g) => Math.hypot(x - g.x, y - g.y) < BODY_MIN);
   if (!blocked(nx, p.y)) p.x = nx;
   if (!blocked(p.x, ny)) p.y = ny;
 }
 
 function update(dt) {
-  game.time += dt;
   const p = game.player;
 
   for (const action of input.drain()) {
@@ -106,13 +107,17 @@ function update(dt) {
     if (game.stateTimer <= 0) reset(true);
     return;
   }
-  if (game.state === 'escaped') return;
+  if (game.state === 'escaped') return; // clock frozen: HUD time == card time
+  game.time += dt;
 
   // --- player movement
   const axis = input.axis();
   p.sneaking = input.sneaking();
   p.moving = axis.active;
-  p.speed = axis.active ? (p.sneaking ? 92 : 182) : 0;
+  // wet grating in the drained channel is slippery: running there is
+  // barely faster than the keeper, so overtaking him lit is not free
+  p.speed = axis.active
+    ? (p.sneaking ? 92 : floorAt(p.x, p.y).kind === 'channel' ? 134 : 182) : 0;
   if (axis.active) {
     p.facing = Math.atan2(axis.y, axis.x);
     tryMove(p, axis.x * p.speed * dt, axis.y * p.speed * dt);
@@ -151,13 +156,33 @@ function update(dt) {
     const before = g.suspicion;
     const result = updateGuard(g, dt, sight, p.x, p.y);
     if (g.sees) anySeen = true;
-    // near miss: suspicion peaked high, then broke and drained away
-    if (g.peak >= 0.45 && before > g.suspicion && g.suspicion < 0.35 && !g.sees) {
+    // near miss: the keeper SAW you, suspicion peaked, then you broke
+    // sight and it drained away. A bolt he only heard never counts.
+    if (g.sawPlayer && g.visualPeak >= 0.42 && before > g.suspicion
+        && g.suspicion < 0.35 && !g.sees) {
       game.stats.nearMisses += 1;
-      banner(`NEAR MISS ${Math.round(g.peak * 100)}%`, g.x, g.y - 62, '#ff8a2a', 2.4);
-      g.peak = 0;
+      banner(`NEAR MISS ${Math.round(g.visualPeak * 100)}%`, g.x, g.y - 62, '#ff8a2a', 2.4);
+      g.peak = 0; g.visualPeak = 0; g.sawPlayer = false;
     }
-    if (g.suspicion <= 0 && !g.sees) g.peak = 0; // stale peak never counts later
+    if (g.suspicion <= 0 && !g.sees) { // stale encounter never counts later
+      g.peak = 0; g.visualPeak = 0; g.sawPlayer = false;
+    }
+    // body separation: a keeper walking into you shoves you clear (or is
+    // pushed back himself against a wall) — sprites never stack.
+    {
+      const dx = p.x - g.x, dy = p.y - g.y;
+      const d = Math.hypot(dx, dy);
+      if (d < BODY_MIN) {
+        const ux = d > 0.01 ? dx / d : 1, uy = d > 0.01 ? dy / d : 0;
+        const nx = g.x + ux * BODY_MIN, ny = g.y + uy * BODY_MIN;
+        if (!collides(nx, ny, p.r)
+            && !(game.pump.channelBlocked() && game.pump.inFlood(nx, ny))) {
+          p.x = nx; p.y = ny;
+        } else {
+          g.x = p.x - ux * BODY_MIN; g.y = p.y - uy * BODY_MIN;
+        }
+      }
+    }
     // keeper footsteps are audible unless the pump roar drowns them:
     // sound tells you where a keeper is before his cone does
     g.stepClock -= dt;
@@ -218,7 +243,7 @@ requestAnimationFrame(frame);
 // Read-only snapshot for the headless playtest harness (tools/verify.mjs).
 // It exposes state; it cannot move the player — tests use real input.
 window.__floatline = {
-  version: 'floatline-r2',
+  version: 'floatline-r3',
   snapshot() {
     const p = game.player;
     return {
@@ -229,11 +254,18 @@ window.__floatline = {
               masked: game.pump.masks(p.x, p.y) },
       stepRadius: Math.round(game.stepRadiusNow),
       hasTape: game.hasTape,
+      objective: game.state === 'escaped' ? 'ESCAPED — TAPE RECOVERED'
+        : game.state === 'caught' ? 'CAUGHT'
+        : game.hasTape ? 'TAPE TAKEN → REACH THE BOAT'
+        : 'TAKE THE RED TAPE → THEN THE BOAT',
+      hud: game.hudLayout || null,
       boltsLeft: game.bolts.left,
+      boltsLanded: game.bolts.landed.map((l) => ({ x: Math.round(l.x), y: Math.round(l.y) })),
       guards: game.guards.map((g) => ({
         name: g.name, x: Math.round(g.x), y: Math.round(g.y),
         facing: +g.facing.toFixed(3), state: g.state,
-        suspicion: +g.suspicion.toFixed(3), peak: +g.peak.toFixed(3), sees: g.sees,
+        suspicion: +g.suspicion.toFixed(3), peak: +g.peak.toFixed(3),
+        visualPeak: +g.visualPeak.toFixed(3), sawPlayer: g.sawPlayer, sees: g.sees,
         lastSeen: g.lastSeen && { x: Math.round(g.lastSeen.x), y: Math.round(g.lastSeen.y) },
       })),
       stats: { ...game.stats },

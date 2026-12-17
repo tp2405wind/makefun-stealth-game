@@ -4,9 +4,9 @@
 
 import { floorAt } from './world.js';
 import { lineOfSight } from './light.js';
-import { hearNoise } from './guard.js';
+import { hearNoise, snapToWalkable } from './guard.js';
 
-const STEP_RADIUS = { steel: 158, hall: 64, tunnel: 64, broadcast: 76, dock: 88, channel: 124 };
+const STEP_RADIUS = { steel: 158, hall: 64, tunnel: 64, broadcast: 76, dock: 88, channel: 220 };
 
 // Audible radius of the player's steps right now (0 while masked).
 export function stepRadius(player, pump) {
@@ -40,9 +40,13 @@ export function throwBolt(bolts, fromX, fromY, tx, ty) {
   const maxRange = 350;
   const scale = dist > maxRange ? maxRange / dist : 1;
   bolts.left -= 1;
+  // A bolt aimed into a pillar/desk clinks on the walkable floor at its
+  // foot, never inside the solid: the landing spot, the drawn ring and
+  // the heard point are the same snapped point, with full earshot.
+  const land = snapToWalkable(fromX + dx * scale, fromY + dy * scale);
   bolts.flying.push({
     x: fromX, y: fromY,
-    tx: fromX + dx * scale, ty: fromY + dy * scale,
+    tx: land.x, ty: land.y,
     t: 0, dur: 0.42,
   });
   return true;
