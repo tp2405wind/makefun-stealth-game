@@ -160,13 +160,18 @@ export function step(game, input, dt) {
       game.stats.nearMisses += 1;
       game.peakSightMeter = 0;
       game.sightExposure = 0;
-      // Name the real cause: still inside a cone but hidden by cover,
-      // or the sweeping eye simply moved on.
+      // Name the real cause: slipped out of a point-blank ring,
+      // still inside a cone but hidden by cover, or the sweeping
+      // eye simply moved on. Ring exit is not a sweep-past.
+      const slippedRing = game.eyes.some((e) =>
+        Math.hypot(p.x - e.x, p.y - e.y) <= TUNING.pointBlank + 48);
       const behindCover = game.eyes.some((e) =>
         inConeIgnoringCover(e, e.facing, p.x, p.y));
-      setBanner(game, behindCover
-        ? 'Near miss — the eye lost you behind cover'
-        : 'Near miss — the eye swept past you');
+      setBanner(game, slippedRing
+        ? 'Near miss — you slipped out of its ring'
+        : behindCover
+          ? 'Near miss — the eye lost you behind cover'
+          : 'Near miss — the eye swept past you');
       game.events.push('near-miss');
     }
     game.meter = Math.max(0, game.meter - TUNING.recoverRate * dt);

@@ -224,6 +224,46 @@ try {
         const cy = Math.max(r.y, Math.min(e.y, r.y + r.h));
         return Math.hypot(e.x - cx, e.y - cy) > 26;
       }));
+    // Dot review 1474519 X1/X2: banner must miss float + SPACE
+    // prompt at Dot's coords; small views at the wheel get an
+    // east-basin preview panel clear of float and prompt.
+    const render = await import('./src/render.js');
+    const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x
+      && a.y < b.y + b.h && a.y + a.h > b.y;
+    const big = sim.createGame();
+    big.player.x = 550; big.player.y = 723; // Dot X1 at 1280
+    const bigBanner = render.bannerRect(big,
+      { small: false, scale: 1, w: 1280, h: 800, camX: 0, camY: 0 }, 420, 36);
+    out.bigBannerClear = !overlap(bigBanner,
+      { x: 550 - 34, y: 723 - 34, w: 68, h: 68 });
+    out.bigBannerY = bigBanner.y;
+    const atWheel = sim.createGame();
+    atWheel.player.x = world.SWITCH.x; atWheel.player.y = world.SWITCH.y;
+    const view384 = { small: true, scale: 0.535, w: 384, h: 240,
+      camX: 24, camY: 375, hudH: 42, barH: 32, fontScale: 1 };
+    const panel384 = render.previewPanelRect(atWheel, view384);
+    const prompt384 = { x: (world.SWITCH.x - 118 - 24) * 0.535,
+      y: 42 + (world.SWITCH.y - 104 - 375) * 0.535, w: 236 * 0.535, h: 34 * 0.535 };
+    const float384 = { x: (182 - 24) * 0.535 - 18, y: 42 + (548 - 375) * 0.535 - 18, w: 36, h: 36 };
+    const banner384 = render.bannerRect(atWheel, view384, 300, 46);
+    out.panel384 = !!panel384 && panel384.x + panel384.w <= 384
+      && !overlap(panel384, prompt384) && !overlap(panel384, float384);
+    out.banner384Clear = !overlap(banner384, prompt384)
+      && !overlap(banner384, float384) && !overlap(banner384, panel384);
+    const view768 = { small: true, scale: 1.097, w: 768, h: 480,
+      camX: 24, camY: 348, hudH: 50, barH: 38, fontScale: 1.2 };
+    const panel768 = render.previewPanelRect(atWheel, view768);
+    const banner768 = render.bannerRect(atWheel, view768, 360, 55);
+    out.panel768 = !!panel768 && panel768.x > 384;
+    out.banner768Clear = !overlap(banner768, panel768);
+    // Ring-exit near miss names the ring, not a sweep-past.
+    const ring = sim.createGame();
+    ring.player.x = 548; ring.player.y = 264; // 100px below pump-eye
+    ring.eyeState[0].facing = -Math.PI / 2;
+    ring.meter = 0.4; ring.sightExposure = 0.4; ring.peakSightMeter = 0.4;
+    sim.step(ring, { move: { x: 0, y: 0, moving: false } }, 1 / 60);
+    out.ringBanner = ring.banner;
+    out.ringNearMisses = ring.stats.nearMisses;
     // Determinism: patrol facing is a pure function of sim time.
     out.deterministic = world.eyeFacing(world.EYES[0], 7.3) === world.eyeFacing(world.EYES[0], 7.3);
     return out;
@@ -255,6 +295,11 @@ try {
       && unit.seenRealNearMisses === 1
       && unit.seenRealBanner.includes('Near miss'),
     `heard=${unit.heardOnlyHeard}/180 maxSeen=${unit.heardOnlyMaxSeen} meter=${unit.heardOnlyMeter} search=${unit.heardOnlySearch} near=${unit.heardOnlyNearMisses} | seen max=${unit.seenRealMaxSeen.toFixed(2)} meter=${unit.seenRealMeter} near=${unit.seenRealNearMisses}`);
+  check('Dot X1/X2: banner misses float/prompt, wheel preview panel east (384+768)',
+    unit.bigBannerClear && unit.panel384 && unit.banner384Clear
+      && unit.panel768 && unit.banner768Clear
+      && unit.ringNearMisses === 1 && unit.ringBanner.includes('ring'),
+    `bigBannerY=${unit.bigBannerY} panel384=${unit.panel384} banner384=${unit.banner384Clear} panel768=${unit.panel768} ring="${unit.ringBanner}"`);
   check('wheel redraws Overflow LOS (Alan 4px ray sweep)',
     unit.losChanged > 2000,
     `changed=${unit.losChanged}/${unit.losTotal} perEye=${JSON.stringify(unit.losPerEye)}`);

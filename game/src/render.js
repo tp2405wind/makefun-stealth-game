@@ -385,6 +385,97 @@ function wrapText(ctx, text, maxWidth) {
   return lines.slice(0, 2);
 }
 
+// Screen-space rect of the small-view switch preview panel (X2):
+// standing at the wheel, the camera cannot show the east basin, so
+// the panel previews BOTH basins' other state. Null when hidden.
+export function previewPanelRect(game, view) {
+  if (!view.small || !nearSwitch(game) || game.sluiceShut
+      || game.state !== 'play') return null;
+  const f = view.fontScale;
+  const pw = Math.min(216 * f, view.w * 0.56), ph = 104 * f;
+  return { x: view.w - pw - 10 * f, y: view.hudH + 8 * f, w: pw, h: ph };
+}
+
+const rectsOverlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x
+  && a.y < b.y + b.h && a.y + a.h > b.y;
+
+// Banner placement (X1): pick the top or bottom slot that covers
+// neither the float nor the SPACE prompt (zone titles/panel count
+// for less). Returns the rect in the caller's drawing units:
+// screen px for small views, world units for the full view.
+export function bannerRect(game, view, bw, bh) {
+  const p = game.player;
+  let candidates, avoid;
+  if (view.small) {
+    const f = view.fontScale, s = view.scale;
+    const px = (p.x - view.camX) * s, py = view.hudH + (p.y - view.camY) * s;
+    avoid = [{ r: { x: px - 34 * s, y: py - 34 * s, w: 68 * s, h: 68 * s }, w: 10 }];
+    if (nearSwitch(game) && !game.sluiceShut) {
+      avoid.push({ r: { x: (SWITCH.x - 118 - view.camX) * s,
+        y: view.hudH + (SWITCH.y - 104 - view.camY) * s,
+        w: 236 * s, h: 34 * s }, w: 10 });
+    }
+    const panel = previewPanelRect(game, view);
+    if (panel) avoid.push({ r: panel, w: 4 });
+    candidates = [view.hudH + 6 * f, view.h - view.barH - bh - 6 * f]
+      .map((y) => ({ x: (view.w - bw) / 2, y, w: bw, h: bh }));
+  } else {
+    avoid = [{ r: { x: p.x - 34, y: p.y - 34, w: 68, h: 68 }, w: 10 },
+      { r: { x: 40, y: 100, w: 330, h: 52 }, w: 1 },
+      { r: { x: 676, y: 100, w: 330, h: 52 }, w: 1 }];
+    if (nearSwitch(game) && !game.sluiceShut) {
+      avoid.push({ r: { x: SWITCH.x - 118, y: SWITCH.y - 104, w: 236, h: 34 }, w: 10 });
+    }
+    candidates = [VIEW.hudH + 8, VIEW.height - VIEW.barH - bh - 20]
+      .map((y) => ({ x: (VIEW.width - bw) / 2, y, w: bw, h: bh }));
+  }
+  const score = (c) => avoid.reduce(
+    (sum, a) => sum + (rectsOverlap(c, a.r) ? a.w : 0), 0);
+  return score(candidates[0]) <= score(candidates[1])
+    ? candidates[0] : candidates[1];
+}
+
+function drawSwitchPreviewPanel(ctx, game, view) {
+  const r = previewPanelRect(game, view);
+  if (!r) return;
+  const f = view.fontScale, toHigh = game.water === 'low';
+  rr(ctx, r.x, r.y, r.w, r.h, 12 * f);
+  ctx.fillStyle = 'rgba(23,58,77,0.94)'; ctx.fill();
+  ctx.strokeStyle = T.coralDeep; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+  ctx.stroke(); ctx.setLineDash([]);
+  label(ctx, toHigh ? 'IF HIGH — preview' : 'IF LOW — preview',
+    r.x + 12 * f, r.y + 16 * f, 13 * f, T.white);
+  // West basin: baffle bars tall (HIGH) or sunk (LOW).
+  const wy = r.y + 28 * f, wh = 34 * f;
+  ctx.strokeStyle = 'rgba(191,230,234,0.6)'; ctx.lineWidth = 1.5;
+  ctx.strokeRect(r.x + 12 * f, wy, 62 * f, wh);
+  ctx.strokeRect(r.x + r.w - 74 * f, wy, 62 * f, wh);
+  ctx.fillStyle = T.white;
+  const baffleH = toHigh ? wh - 6 * f : 6 * f;
+  ctx.fillRect(r.x + 30 * f, wy + wh - baffleH, 7 * f, baffleH);
+  ctx.fillRect(r.x + 52 * f, wy + wh - baffleH, 7 * f, baffleH);
+  // East basin: joined bridge (HIGH) or split + standing screens.
+  const ex = r.x + r.w - 74 * f;
+  if (toHigh) {
+    ctx.fillStyle = '#e8b06a';
+    ctx.fillRect(ex + 4 * f, wy + 15 * f, 54 * f, 7 * f);
+  } else {
+    ctx.fillStyle = '#e8b06a';
+    ctx.fillRect(ex + 4 * f, wy + 8 * f, 22 * f, 7 * f);
+    ctx.fillRect(ex + 36 * f, wy + 20 * f, 22 * f, 7 * f);
+    ctx.fillStyle = T.leaf;
+    ctx.fillRect(ex + 8 * f, wy + 4 * f, 5 * f, wh - 8 * f);
+    ctx.fillRect(ex + 49 * f, wy + 4 * f, 5 * f, wh - 8 * f);
+  }
+  label(ctx, 'PUMP', r.x + 43 * f, wy + wh + 10 * f, 10 * f, T.waterPale, 'center', 700);
+  label(ctx, 'OVERFLOW', ex + 31 * f, wy + wh + 10 * f, 10 * f, T.waterPale, 'center', 700);
+  label(ctx, toHigh ? 'baffles rise · bridge joins'
+    : 'baffles sink · bridge splits',
+  r.x + 12 * f, r.y + r.h - 22 * f, 11 * f, T.white, 'left', 700);
+  label(ctx, toHigh ? 'reed screens drown' : 'reed screens stand',
+    r.x + 12 * f, r.y + r.h - 8 * f, 11 * f, T.white, 'left', 700);
+}
+
 function drawHud(ctx, game, view) {
   const high = game.water === 'high';
   const mins = Math.floor(game.time / 60), secs = Math.floor(game.time % 60);
@@ -411,19 +502,23 @@ function drawHud(ctx, game, view) {
     }
     label(ctx, clock, w - 10 * f, hudH / 2, 17 * f, T.white, 'right');
     ctx.fillStyle = T.ink; ctx.fillRect(0, view.h - barH, w, barH);
-    label(ctx, 'WASD drift · SHIFT creep · SPACE flip · R retry',
-      w / 2, view.h - barH / 2, 11 * f, T.waterPale, 'center', 600);
-    // Banner hangs under the HUD, wrapped; the camera centres the
-    // float, so it never covers the player at the map's bottom edge.
+    label(ctx, game.sluiceShut
+      ? 'WASD drift · SHIFT creep · water locked · R retry'
+      : 'WASD drift · SHIFT creep · SPACE flip · R retry',
+    w / 2, view.h - barH / 2, 11 * f, T.waterPale, 'center', 600);
+    drawSwitchPreviewPanel(ctx, game, view);
+    // Banner takes whichever slot (under HUD / above control bar)
+    // covers neither float nor SPACE prompt nor preview panel.
     if (game.time < game.bannerUntil && game.state === 'play') {
       ctx.font = `700 ${12 * f}px system-ui, sans-serif`;
       const lines = wrapText(ctx, game.banner, w - 56 * f);
       const bw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 32 * f;
       const bh = lines.length * 17 * f + 12 * f;
-      rr(ctx, (w - bw) / 2, hudH + 6 * f, bw, bh, 12 * f);
+      const r = bannerRect(game, view, bw, bh);
+      rr(ctx, r.x, r.y, bw, bh, 12 * f);
       ctx.fillStyle = 'rgba(23,58,77,0.94)'; ctx.fill();
       lines.forEach((line, i) => label(ctx, line, w / 2,
-        hudH + 6 * f + bh / 2 + (i - (lines.length - 1) / 2) * 17 * f,
+        r.y + bh / 2 + (i - (lines.length - 1) / 2) * 17 * f,
         12 * f, T.white, 'center', 700));
     }
     return;
@@ -463,15 +558,19 @@ function drawHud(ctx, game, view) {
   label(ctx, clock, 1216, 38, 26, T.white, 'center');
   // Bottom control bar.
   ctx.fillStyle = T.ink; ctx.fillRect(0, VIEW.height - VIEW.barH, VIEW.width, VIEW.barH);
-  label(ctx, 'WASD / arrows — drift      SHIFT — creep quiet      SPACE — flip the water      R — retry',
-    VIEW.width / 2, VIEW.height - 22, 16, T.waterPale, 'center', 600);
-  // Banner toast above the control bar.
+  label(ctx, game.sluiceShut
+    ? 'WASD / arrows — drift      SHIFT — creep quiet      water locked by the sluice      R — retry'
+    : 'WASD / arrows — drift      SHIFT — creep quiet      SPACE — flip the water      R — retry',
+  VIEW.width / 2, VIEW.height - 22, 16, T.waterPale, 'center', 600);
+  // Banner toast: top or bottom slot, whichever misses the float
+  // and the SPACE prompt (a fixed bottom toast covered the float).
   if (game.time < game.bannerUntil && game.state === 'play') {
     ctx.font = '700 18px system-ui, sans-serif';
     const w = ctx.measureText(game.banner).width + 44;
-    rr(ctx, (VIEW.width - w) / 2, 700, w, 36, 18);
+    const r = bannerRect(game, view, w, 36);
+    rr(ctx, r.x, r.y, w, 36, 18);
     ctx.fillStyle = 'rgba(23,58,77,0.92)'; ctx.fill();
-    label(ctx, game.banner, VIEW.width / 2, 719, 18, T.white, 'center', 700);
+    label(ctx, game.banner, VIEW.width / 2, r.y + 19, 18, T.white, 'center', 700);
   }
   ctx.restore();
 }
