@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2718%27 r=%2712%27 fill=%27%23ff6b4a%27/%3E%3Ccircle cx=%2716%27 cy=%2718%27 r=%276%27 fill=%27%23fffdf6%27/%3E%3C/svg%3E">
+<title>FLOATWORKS — one switch, two basins</title>
+<style>
+  :root{
+    --ink:#173a4d; --cream:#f6ecd7; --water:#1b8a9e;
+    --font-ui:system-ui,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--ink);font-family:var(--font-ui)}
+  body{display:flex;align-items:center;justify-content:center;min-height:100vh}
+  canvas{display:block;border-radius:10px;box-shadow:0 18px 50px rgb(0 0 0/.45);background:var(--cream)}
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="800"
+  aria-label="FLOATWORKS stealth game: drift a little float carrying a seed past lamp-eyes. One water wheel flips both basins between high and low water."></canvas>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
