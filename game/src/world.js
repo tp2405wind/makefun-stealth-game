@@ -42,7 +42,7 @@ export const ISLANDS = { x: 820, y: 592, w: 100, h: 64 };  // open when LOW
 export const REEDS = [
   { x: 846, y: 584, w: 48, h: 80 },
   { x: 968, y: 596, w: 52, h: 72 },
-  { x: 1058, y: 556, w: 54, h: 88 },  // reed bed on the garden approach
+  { x: 1058, y: 540, w: 54, h: 76 },  // reed bed, clear above the garden lamp
 ];
 
 // Reed screens in the Overflow: rooted walls of reeds that stand

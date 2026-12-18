@@ -31,10 +31,10 @@ export function segmentHitsRect(x1, y1, x2, y2, r) {
 }
 
 // One shared sight boundary: detection and the drawn cone both use
-// blockers shrunk 2px per side (hugging cover still hides you), so
-// the safe area in the picture is exactly the safe area in play.
+// the blockers' exact rectangles — no shrink, no margin — so the
+// safe area in the picture is exactly the safe area in play.
 export function sightRect(r) {
-  return { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: r.h - 4 };
+  return r;
 }
 
 export function hasLineOfSight(x1, y1, x2, y2, blockers) {
@@ -81,12 +81,30 @@ export function sightStrength(eye, facing, px, py, blockers) {
   return Math.min(1, 0.25 + 0.75 * Math.max(byAngle, byDist));
 }
 
-// Ray-cast fan for drawing the cone, clipped by blockers.
+// Ray-cast fan for drawing the cone, clipped by blockers. Dense
+// base rays keep the range arc honest, and a ray pair hugging every
+// blocker corner (corner angle +/- epsilon) makes the polygon edge
+// follow the blocker's own edge, so no detected point falls outside
+// the drawn cone and no drawn point is undetected (Alan/Dot audit).
 export function conePolygon(eye, facing, blockers) {
+  const lo = facing - TUNING.coneHalf, hi = facing + TUNING.coneHalf;
+  const angles = [];
+  const step = 0.002; // ~0.11 degrees: arc chord error < 0.001px
+  for (let a = lo; a < hi; a += step) angles.push(a);
+  angles.push(hi);
+  for (const r of blockers) {
+    const b = sightRect(r);
+    for (const [cx, cy] of [[b.x, b.y], [b.x + b.w, b.y],
+                            [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]]) {
+      let a = Math.atan2(cy - eye.y, cx - eye.x);
+      while (a < lo - Math.PI) a += Math.PI * 2;
+      while (a > lo + Math.PI) a -= Math.PI * 2;
+      if (a > lo && a < hi) angles.push(a - 1e-4, a, a + 1e-4);
+    }
+  }
+  angles.sort((a, b) => a - b);
   const points = [{ x: eye.x, y: eye.y }];
-  const rays = 28;
-  for (let i = 0; i <= rays; i++) {
-    const a = facing - TUNING.coneHalf + (2 * TUNING.coneHalf * i) / rays;
+  for (const a of angles) {
     let reach = TUNING.coneRange;
     for (const r of blockers) {
       const hit = rayRectDistance(eye.x, eye.y, Math.cos(a), Math.sin(a), sightRect(r));

@@ -84,7 +84,7 @@ export function makeDriver(browser) {
     await go(760, 624);
     await go(950, 624);
     await waitEye('garden-eye', (f) => f > -1.82, 'garden eye looking north');
-    await go(1084, 604);            // into the reed bed: sight cover
+    await go(1092, 584);            // into the reed bed: sight cover
     await waitFor((v) => v.meter === 0, 12000, 'meter drains in the reeds');
     await waitEye('garden-eye', (f) => f > -1.82, 'garden eye looking north again');
     await go(1082, 416);

@@ -143,6 +143,53 @@ try {
     swept2.meter = 0.4; swept2.peakMeter = 0.4;
     sim.step(swept2, { move: { x: 0, y: 0, moving: false } }, 1 / 60);
     out.sweptBanner2 = swept2.banner;
+    // Alan/Dot boundary slip: sample a 4px grid BETWEEN rays — a
+    // detected point must lie inside the drawn cone polygon and a
+    // drawn point must be detected (2px boundary band excluded).
+    const inPoly = (poly, x, y) => {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i], b = poly[j];
+        if ((a.y > y) !== (b.y > y)
+            && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+      }
+      return inside;
+    };
+    const edgeDist = (poly, x, y) => {
+      let best = 1e9;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[j], b = poly[i];
+        const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / L));
+        best = Math.min(best, Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy)));
+      }
+      return best;
+    };
+    out.gridSeenOutside = 0; out.gridDrawnUnseen = 0; out.gridChecked = 0;
+    for (const water of ['low', 'high']) {
+      const blockers = world.sightBlockers(water, true);
+      for (const e of world.EYES) for (const t of [0, 3.1]) {
+        const facing = world.eyeFacing(e, t);
+        const cone = sight.conePolygon(e, facing, blockers);
+        for (let x = e.x - 352; x <= e.x + 352; x += 4)
+          for (let y = e.y - 352; y <= e.y + 352; y += 4) {
+            if (Math.hypot(x - e.x, y - e.y) > 350) continue;
+            if (edgeDist(cone, x, y) < 2) continue;
+            out.gridChecked++;
+            const seen = sight.sightStrength(e, facing, x, y, blockers) > 0;
+            const drawn = inPoly(cone, x, y);
+            if (seen && !drawn) out.gridSeenOutside++;
+            if (drawn && !seen) out.gridDrawnUnseen++;
+          }
+      }
+    }
+    // No lamp head overlaps a reed bed or reed screen.
+    out.lampClearOfReeds = world.EYES.every((e) =>
+      [...world.REEDS, ...world.REED_SCREENS].every((r) => {
+        const cx = Math.max(r.x, Math.min(e.x, r.x + r.w));
+        const cy = Math.max(r.y, Math.min(e.y, r.y + r.h));
+        return Math.hypot(e.x - cx, e.y - cy) > 26;
+      }));
     // Determinism: patrol facing is a pure function of sim time.
     out.deterministic = world.eyeFacing(world.EYES[0], 7.3) === world.eyeFacing(world.EYES[0], 7.3);
     return out;
@@ -155,6 +202,9 @@ try {
     unit.seenBehindBaffleHigh === 0 && unit.seenOpenFloorLow > 0 && unit.coneMaxX < 500,
     `high=${unit.seenBehindBaffleHigh} low=${unit.seenOpenFloorLow} coneMaxX=${Math.round(unit.coneMaxX)}`);
   check('patrols deterministic in sim time', unit.deterministic);
+  check('grid: detected == drawn cone, no boundary slip (Alan/Dot)',
+    unit.gridSeenOutside === 0 && unit.gridDrawnUnseen === 0 && unit.lampClearOfReeds,
+    `checked=${unit.gridChecked} seenOutside=${unit.gridSeenOutside} drawnUnseen=${unit.gridDrawnUnseen} lampClear=${unit.lampClearOfReeds}`);
   check('drawn cone boundary equals detection boundary (Dot audit)',
     unit.coneBoundaryChecked > 20 && unit.coneBoundaryViolations === 0,
     `checked=${unit.coneBoundaryChecked} violations=${unit.coneBoundaryViolations}`);

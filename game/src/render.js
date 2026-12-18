@@ -3,7 +3,7 @@
 // cover shrinks: the float and seed, lamp-eyes with clipped cones,
 // cover, the water state in both basins, and the garden exit.
 
-import { TOKENS as T, VIEW } from './config.js';
+import { TOKENS as T, VIEW, TUNING } from './config.js';
 import {
   BOUNDS, SWITCH, GARDEN, SLUICE, CRATES, BAFFLES, CHANNEL, BRIDGE,
   ISLANDS, REEDS, REED_SCREENS, EYES, sightBlockers,
@@ -172,7 +172,7 @@ function drawCover(ctx) {
     for (let i = 0; i < 6; i++) {
       const x = r.x + 6 + i * (r.w - 12) / 5;
       ctx.beginPath(); ctx.moveTo(x, r.y + r.h);
-      ctx.quadraticCurveTo(x + (i % 2 ? 7 : -7), r.y + r.h / 2, x + (i % 2 ? 12 : -12), r.y + 4);
+      ctx.quadraticCurveTo(x + (i % 2 ? 4 : -4), r.y + r.h / 2, x + (i % 2 ? 5 : -5), r.y + 4);
       ctx.stroke();
     }
   }
@@ -282,6 +282,12 @@ function drawEyes(ctx, game) {
     ctx.strokeStyle = seen ? 'rgba(214,58,47,0.7)'
       : searching ? 'rgba(214,106,20,0.7)' : 'rgba(196,123,6,0.6)';
     ctx.lineWidth = 2; ctx.stroke();
+    // Point-blank ring: this close the eye notices you at any angle
+    // (with line of sight) — drawn, so the rule is never invisible.
+    ctx.beginPath(); ctx.setLineDash([5, 6]);
+    ctx.arc(eye.x, eye.y, TUNING.pointBlank, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(214,106,20,0.45)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.setLineDash([]);
   }
   for (const eye of EYES) {
     const live = byName[eye.name];
