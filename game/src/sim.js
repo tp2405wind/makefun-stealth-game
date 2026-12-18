@@ -21,7 +21,12 @@ export function createGame() {
     water: 'low',                // the one shared switch state
     waterLevel: 0,               // 0 low .. 1 high, animated for render
     sluiceShut: false,           // choice locked once through the gate
-    meter: 0, seen: 0, peakMeter: 0,
+    meter: 0, seen: 0,
+    // Near misses are sight-only: sightExposure/peakSightMeter rise
+    // only by meter actually gained while seen. Hearing raises the
+    // shared meter (and search) but never either sight peak, so a
+    // heard-but-never-seen float cannot earn a near miss.
+    sightExposure: 0, peakSightMeter: 0,
     banner: 'Carry the seed to the garden — stay out of the lamp-eyes',
     bannerUntil: 6,
     stats: { flips: 0, nearMisses: 0, route: 'undecided' },
@@ -139,17 +144,22 @@ export function step(game, input, dt) {
   });
   if (game.seen > 0) {
     const rate = TUNING.detectRate * (p.creeping ? 0.55 : 1);
+    const before = game.meter;
     game.meter = Math.min(1, game.meter + game.seen * rate * dt);
-    game.peakMeter = Math.max(game.peakMeter, game.meter);
+    // Only the sight-driven gain counts toward the near-miss peak:
+    // a hearing pre-charge plus a one-frame glimpse stays a glimpse.
+    game.sightExposure += game.meter - before;
+    game.peakSightMeter = Math.max(game.peakSightMeter, game.sightExposure);
   } else if (game.heard) {
     // Noise alone never quite catches you, but it keeps the eye
-    // hunting your position until you creep or break away.
+    // hunting your position until you creep or break away. It does
+    // not touch the sight peak: heard is not seen.
     game.meter = Math.min(0.6, game.meter + TUNING.hearRate * dt);
-    game.peakMeter = Math.max(game.peakMeter, game.meter);
   } else {
-    if (game.peakMeter >= TUNING.nearMissAt && game.meter > 0.05) {
+    if (game.peakSightMeter >= TUNING.nearMissAt && game.meter > 0.05) {
       game.stats.nearMisses += 1;
-      game.peakMeter = 0;
+      game.peakSightMeter = 0;
+      game.sightExposure = 0;
       // Name the real cause: still inside a cone but hidden by cover,
       // or the sweeping eye simply moved on.
       const behindCover = game.eyes.some((e) =>
@@ -160,7 +170,8 @@ export function step(game, input, dt) {
       game.events.push('near-miss');
     }
     game.meter = Math.max(0, game.meter - TUNING.recoverRate * dt);
-    if (game.meter === 0) game.peakMeter = 0;
+    game.sightExposure = Math.max(0, game.sightExposure - TUNING.recoverRate * dt);
+    if (game.meter === 0) { game.peakSightMeter = 0; game.sightExposure = 0; }
   }
 
   if (game.meter >= 1) {

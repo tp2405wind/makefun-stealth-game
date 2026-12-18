@@ -131,7 +131,7 @@ try {
     // standing glimpse no longer ends as a swept-past near miss).
     const cover = sim.createGame();
     cover.water = 'high'; cover.player.x = 560; cover.player.y = 500;
-    cover.meter = 0.4; cover.peakMeter = 0.4;
+    cover.meter = 0.4; cover.sightExposure = 0.4; cover.peakSightMeter = 0.4;
     for (let t = 0; t < 30; t += 0.1) {
       if (Math.abs(world.eyeFacing(world.EYES[0], t) - Math.atan2(336, 12)) < 0.05) {
         cover.time = t; break;
@@ -140,9 +140,43 @@ try {
     sim.step(cover, { move: { x: 0, y: 0, moving: false } }, 1 / 60);
     out.coverBanner = cover.banner;
     const swept2 = sim.createGame();
-    swept2.meter = 0.4; swept2.peakMeter = 0.4;
+    swept2.meter = 0.4; swept2.sightExposure = 0.4; swept2.peakSightMeter = 0.4;
     sim.step(swept2, { move: { x: 0, y: 0, moving: false } }, 1 / 60);
     out.sweptBanner2 = swept2.banner;
+    // Dot/Astra audit 12:20 18/12: hearing-only behind the reeds is
+    // not a near miss. Exact repro: LOW, centre (1090,607), 180
+    // frames dt=1/60, x +/-1 flipping every 3 frames, then stop.
+    const heardOnly = sim.createGame();
+    heardOnly.water = 'low'; heardOnly.sluiceShut = true;
+    heardOnly.player.x = 1090; heardOnly.player.y = 607;
+    out.heardOnlyHeard = 0; out.heardOnlyMaxSeen = 0;
+    for (let i = 0; i < 180; i++) {
+      const dir = Math.floor(i / 3) % 2 === 0 ? 1 : -1;
+      sim.step(heardOnly, { move: { x: dir, y: 0, moving: true, creep: false } }, 1 / 60);
+      if (heardOnly.heard) out.heardOnlyHeard++;
+      out.heardOnlyMaxSeen = Math.max(out.heardOnlyMaxSeen, heardOnly.seen);
+    }
+    out.heardOnlyMeter = +heardOnly.meter.toFixed(3);
+    out.heardOnlySearch = heardOnly.eyes.some((e) => e.mode === 'search');
+    sim.step(heardOnly, { move: { x: 0, y: 0, moving: false } }, 1 / 60);
+    out.heardOnlyNearMisses = heardOnly.stats.nearMisses;
+    out.heardOnlyBanner = heardOnly.banner;
+    // Counterpart: really seen past the threshold, then line of
+    // sight broken for 3s — exactly one near miss, not one per frame.
+    const seenReal = sim.createGame();
+    seenReal.player.x = 461; seenReal.player.y = 432;
+    out.seenRealMaxSeen = 0;
+    for (let i = 0; i < 60 * 20 && seenReal.meter < 0.35 && seenReal.state === 'play'; i++) {
+      sim.step(seenReal, { move: { x: 0, y: 0, moving: false } }, 1 / 60);
+      out.seenRealMaxSeen = Math.max(out.seenRealMaxSeen, seenReal.seen);
+    }
+    out.seenRealMeter = +seenReal.meter.toFixed(3);
+    seenReal.player.x = 96; seenReal.player.y = 656; // break sight at the start dock
+    for (let i = 0; i < 180; i++) {
+      sim.step(seenReal, { move: { x: 0, y: 0, moving: false } }, 1 / 60);
+    }
+    out.seenRealNearMisses = seenReal.stats.nearMisses;
+    out.seenRealBanner = seenReal.banner;
     // Alan/Dot boundary slip: sample a 4px grid BETWEEN rays — a
     // detected point must lie inside the drawn cone polygon and a
     // drawn point must be detected (2px boundary band excluded).
@@ -212,6 +246,15 @@ try {
     unit.coverBanner.includes('behind cover')
       && unit.sweptBanner2.includes('swept past') && unit.tickGated,
     `cover="${unit.coverBanner}" swept="${unit.sweptBanner2}" tickGated=${unit.tickGated}`);
+  check('hearing-only behind reeds is no near miss; real sight counts once (Dot audit)',
+    unit.heardOnlyHeard === 180 && unit.heardOnlyMaxSeen === 0
+      && unit.heardOnlyMeter >= 0.4 && unit.heardOnlySearch
+      && unit.heardOnlyNearMisses === 0
+      && !unit.heardOnlyBanner.includes('Near miss')
+      && unit.seenRealMaxSeen > 0 && unit.seenRealMeter >= 0.35
+      && unit.seenRealNearMisses === 1
+      && unit.seenRealBanner.includes('Near miss'),
+    `heard=${unit.heardOnlyHeard}/180 maxSeen=${unit.heardOnlyMaxSeen} meter=${unit.heardOnlyMeter} search=${unit.heardOnlySearch} near=${unit.heardOnlyNearMisses} | seen max=${unit.seenRealMaxSeen.toFixed(2)} meter=${unit.seenRealMeter} near=${unit.seenRealNearMisses}`);
   check('wheel redraws Overflow LOS (Alan 4px ray sweep)',
     unit.losChanged > 2000,
     `changed=${unit.losChanged}/${unit.losTotal} perEye=${JSON.stringify(unit.losPerEye)}`);
