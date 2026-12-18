@@ -30,13 +30,42 @@ export function segmentHitsRect(x1, y1, x2, y2, r) {
   return t0 <= t1;
 }
 
+// One shared sight boundary: detection and the drawn cone both use
+// blockers shrunk 2px per side (hugging cover still hides you), so
+// the safe area in the picture is exactly the safe area in play.
+export function sightRect(r) {
+  return { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: r.h - 4 };
+}
+
 export function hasLineOfSight(x1, y1, x2, y2, blockers) {
-  // Shrink each blocker a touch so hugging cover still hides you.
   for (const r of blockers) {
-    const s = { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: r.h - 4 };
-    if (segmentHitsRect(x1, y1, x2, y2, s)) return false;
+    if (segmentHitsRect(x1, y1, x2, y2, sightRect(r))) return false;
   }
   return true;
+}
+
+// Would the eye see this point if cover did not block the view?
+// Used to tell a cover near-miss from the eye simply sweeping past.
+export function inConeIgnoringCover(eye, facing, px, py) {
+  const dx = px - eye.x, dy = py - eye.y;
+  if (Math.hypot(dx, dy) > TUNING.coneRange) return false;
+  return Math.abs(angleGap(Math.atan2(dy, dx), facing)) <= TUNING.coneHalf;
+}
+
+// Exact distance along a ray to a rectangle's near edge, or Infinity.
+function rayRectDistance(ox, oy, dx, dy, r) {
+  let t0 = 0, t1 = Infinity;
+  const slabs = [[dx, r.x - ox, r.x + r.w - ox], [dy, r.y - oy, r.y + r.h - oy]];
+  for (const [d, lo, hi] of slabs) {
+    if (Math.abs(d) < 1e-9) { if (lo > 0 || hi < 0) return Infinity; }
+    else {
+      let a = lo / d, b = hi / d;
+      if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+      if (t0 > t1) return Infinity;
+    }
+  }
+  return t0;
 }
 
 // 0 = unseen, 1 = stared at point-blank in the cone centre.
@@ -59,11 +88,9 @@ export function conePolygon(eye, facing, blockers) {
   for (let i = 0; i <= rays; i++) {
     const a = facing - TUNING.coneHalf + (2 * TUNING.coneHalf * i) / rays;
     let reach = TUNING.coneRange;
-    for (let d = 24; d <= TUNING.coneRange; d += 12) {
-      const x = eye.x + Math.cos(a) * d, y = eye.y + Math.sin(a) * d;
-      if (blockers.some((r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h)) {
-        reach = d - 6; break;
-      }
+    for (const r of blockers) {
+      const hit = rayRectDistance(eye.x, eye.y, Math.cos(a), Math.sin(a), sightRect(r));
+      if (hit < reach) reach = hit;
     }
     points.push({ x: eye.x + Math.cos(a) * reach, y: eye.y + Math.sin(a) * reach });
   }

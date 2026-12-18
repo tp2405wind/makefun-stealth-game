@@ -49,7 +49,7 @@ function frame(now) {
     else if (event === 'caught') audio.caught();
     else if (event === 'delivered') audio.delivered();
   }
-  if (game.seen > 0 && now - seenTickAt > 260 - game.meter * 160) {
+  if (game.state === 'play' && game.seen > 0 && now - seenTickAt > 260 - game.meter * 160) {
     seenTickAt = now;
     audio.seenTick(game.meter);
   }

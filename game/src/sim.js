@@ -5,7 +5,7 @@
 
 import { TUNING } from './config.js';
 import { BOUNDS, START, SWITCH, GARDEN, EYES, solidRects, sightBlockers, eyeFacing } from './world.js';
-import { sightStrength } from './sight.js';
+import { sightStrength, inConeIgnoringCover } from './sight.js';
 
 export function createGame() {
   return {
@@ -113,7 +113,13 @@ export function step(game, input, dt) {
     if (game.peakMeter >= TUNING.nearMissAt && game.meter > 0.05) {
       game.stats.nearMisses += 1;
       game.peakMeter = 0;
-      setBanner(game, 'Near miss — the eye lost you behind cover');
+      // Name the real cause: still inside a cone but hidden by cover,
+      // or the sweeping eye simply moved on.
+      const behindCover = game.eyes.some((e) =>
+        inConeIgnoringCover(e, e.facing, p.x, p.y));
+      setBanner(game, behindCover
+        ? 'Near miss — the eye lost you behind cover'
+        : 'Near miss — the eye swept past you');
       game.events.push('near-miss');
     }
     game.meter = Math.max(0, game.meter - TUNING.recoverRate * dt);

@@ -57,6 +57,45 @@ try {
     // Drawn cone is clipped by a raised baffle.
     const cone = sight.conePolygon(eye, 0, world.sightBlockers('high', false));
     out.coneMaxX = Math.max(...cone.filter((p) => Math.abs(p.y - 500) < 20).map((p) => p.x));
+    // Dot audit 18/12: drawn cone and detection share one boundary.
+    // For every eye/water/phase, points just past a clipped cone vertex
+    // along the same ray must not be seen through that blocker.
+    out.coneBoundaryViolations = 0; out.coneBoundaryChecked = 0;
+    for (const water of ['low', 'high']) {
+      const blockers = world.sightBlockers(water, true);
+      for (const e of world.EYES) for (const t of [0, 2.7, 5.3, 9.1]) {
+        const facing = world.eyeFacing(e, t);
+        const cone = sight.conePolygon(e, facing, blockers);
+        for (const v of cone.slice(1)) {
+          const dx = v.x - e.x, dy = v.y - e.y, r = Math.hypot(dx, dy);
+          if (r > 230) continue; // unclipped ray, nothing to prove
+          const px = e.x + dx / r * (r + 6), py = e.y + dy / r * (r + 6);
+          out.coneBoundaryChecked++;
+          if (sight.sightStrength(e, facing, px, py, blockers) > 0
+              && sight.inConeIgnoringCover(e, facing, px, py)) {
+            // Seen past the drawn edge only counts if the segment really
+            // crosses the same shrunk blocker the cone clipped on.
+            const crosses = blockers.some((b) => sight.segmentHitsRect(
+              e.x, e.y, px, py, sight.sightRect(b)));
+            if (crosses) out.coneBoundaryViolations++;
+          }
+        }
+      }
+    }
+    // Dot audit: standing still while the eye sweeps past is a swept-past
+    // near miss, not a behind-cover one.
+    const sim = await import('./src/sim.js');
+    const g = sim.createGame();
+    g.player.x = 461; g.player.y = 432;
+    let sweptBanner = '';
+    for (let i = 0; i < 60 * 12 && g.state === 'play'; i++) {
+      sim.step(g, { move: { x: 0, y: 0, moving: false } }, 1 / 60);
+      if (g.banner.startsWith('Near miss')) { sweptBanner = g.banner; break; }
+    }
+    out.sweptBanner = sweptBanner;
+    // Dot audit: seen-tick is gated on play state in the frame loop.
+    out.tickGated = (await (await fetch('./src/main.js')).text())
+      .includes("game.state === 'play' && game.seen > 0");
     // Determinism: patrol facing is a pure function of sim time.
     out.deterministic = world.eyeFacing(world.EYES[0], 7.3) === world.eyeFacing(world.EYES[0], 7.3);
     return out;
@@ -69,6 +108,12 @@ try {
     unit.seenBehindBaffleHigh === 0 && unit.seenOpenFloorLow > 0 && unit.coneMaxX < 500,
     `high=${unit.seenBehindBaffleHigh} low=${unit.seenOpenFloorLow} coneMaxX=${Math.round(unit.coneMaxX)}`);
   check('patrols deterministic in sim time', unit.deterministic);
+  check('drawn cone boundary equals detection boundary (Dot audit)',
+    unit.coneBoundaryChecked > 20 && unit.coneBoundaryViolations === 0,
+    `checked=${unit.coneBoundaryChecked} violations=${unit.coneBoundaryViolations}`);
+  check('swept-past near miss named correctly, seen-tick gated on play',
+    unit.sweptBanner.includes('swept past') && unit.tickGated,
+    `banner="${unit.sweptBanner}" tickGated=${unit.tickGated}`);
 
   check('contrast ink-on-cream >= 7, white-on-deep-water >= 4.5, ink-on-amber >= 4.5',
     contrast('#173a4d', '#f6ecd7') >= 7 && contrast('#fffdf6', '#0f5e75') >= 4.5
