@@ -6,7 +6,7 @@
 import { TOKENS as T, VIEW } from './config.js';
 import {
   BOUNDS, SWITCH, GARDEN, SLUICE, CRATES, BAFFLES, CHANNEL, BRIDGE,
-  ISLANDS, REEDS, EYES, sightBlockers,
+  ISLANDS, REEDS, REED_SCREENS, EYES, sightBlockers,
 } from './world.js';
 import { conePolygon } from './sight.js';
 import { nearSwitch } from './sim.js';
@@ -48,15 +48,15 @@ function droplet(ctx, x, y, s, colour) {
 function drawFloor(ctx, game) {
   ctx.fillStyle = T.cream; ctx.fillRect(0, 0, VIEW.width, VIEW.height);
   // Basin tints: warm pump house west, cool overflow east.
-  ctx.fillStyle = '#f9e8c4'; ctx.fillRect(BOUNDS.x, BOUNDS.y, 600, BOUNDS.h);
-  ctx.fillStyle = '#d9efe9'; ctx.fillRect(656, BOUNDS.y, 600, BOUNDS.h);
+  ctx.fillStyle = '#e2cb96'; ctx.fillRect(BOUNDS.x, BOUNDS.y, 600, BOUNDS.h);
+  ctx.fillStyle = '#9fc9c2'; ctx.fillRect(656, BOUNDS.y, 600, BOUNDS.h);
   // High water washes the pump-house floor; low leaves it dry.
-  ctx.fillStyle = `rgba(27,138,158,${0.10 + game.waterLevel * 0.30})`;
+  ctx.fillStyle = `rgba(15,94,117,${0.16 + game.waterLevel * 0.36})`;
   ctx.fillRect(BOUNDS.x, BOUNDS.y, 600, BOUNDS.h);
-  ctx.fillStyle = `rgba(27,138,158,${0.16 + game.waterLevel * 0.20})`;
+  ctx.fillStyle = `rgba(15,94,117,${0.22 + game.waterLevel * 0.26})`;
   ctx.fillRect(656, BOUNDS.y, 600, BOUNDS.h);
   // Tile grid, quiet under everything.
-  ctx.strokeStyle = 'rgba(23,58,77,0.10)'; ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(23,58,77,0.16)'; ctx.lineWidth = 1;
   for (let x = BOUNDS.x; x <= BOUNDS.x + BOUNDS.w; x += 56) {
     ctx.beginPath(); ctx.moveTo(x, BOUNDS.y); ctx.lineTo(x, BOUNDS.y + BOUNDS.h); ctx.stroke();
   }
@@ -64,7 +64,7 @@ function drawFloor(ctx, game) {
     ctx.beginPath(); ctx.moveTo(BOUNDS.x, y); ctx.lineTo(BOUNDS.x + BOUNDS.w, y); ctx.stroke();
   }
   // Low-water channel along the pump-house floor: the fast open route.
-  ctx.fillStyle = 'rgba(15,94,117,0.20)';
+  ctx.fillStyle = 'rgba(15,94,117,0.30)';
   rr(ctx, 40, 612, 560, 104, 18); ctx.fill();
   // Outer wall.
   ctx.strokeStyle = T.ink; ctx.lineWidth = 5;
@@ -144,21 +144,23 @@ function drawPreviewGhosts(ctx, game) {
   ctx.setLineDash([9, 6]); ctx.strokeStyle = T.coralDeep; ctx.lineWidth = 4;
   if (game.water === 'low') {
     for (const b of BAFFLES) { rr(ctx, b.x - 5, b.y - 5, b.w + 10, b.h + 10, 12); ctx.stroke(); }
+    for (const r of REED_SCREENS) { rr(ctx, r.x - 5, r.y - 5, r.w + 10, r.h + 10, 12); ctx.stroke(); }
     rr(ctx, BRIDGE.x - 5, BRIDGE.y - 5, BRIDGE.w + 10, BRIDGE.h + 10, 10); ctx.stroke();
     label(ctx, 'HIGH: baffles rise', 303, 522, 16, T.coralDeep, 'center');
-    label(ctx, 'HIGH: bridge joins', BRIDGE.x + 50, BRIDGE.y + BRIDGE.h + 22, 16, T.coralDeep, 'center');
+    label(ctx, 'HIGH: bridge joins, screens drown', BRIDGE.x + 50, BRIDGE.y + BRIDGE.h + 22, 16, T.coralDeep, 'center');
   } else {
     for (const b of BAFFLES) { rr(ctx, b.x - 5, b.y - 5, b.w + 10, b.h + 10, 12); ctx.stroke(); }
+    for (const r of REED_SCREENS) { rr(ctx, r.x - 5, r.y - 5, r.w + 10, r.h + 10, 12); ctx.stroke(); }
     rr(ctx, ISLANDS.x - 5, ISLANDS.y - 5, ISLANDS.w + 10, ISLANDS.h + 10, 12); ctx.stroke();
     label(ctx, 'LOW: baffles sink', 303, 522, 16, T.coralDeep, 'center');
-    label(ctx, 'LOW: islands open', ISLANDS.x + 50, ISLANDS.y - 38, 16, T.coralDeep, 'center');
+    label(ctx, 'LOW: islands open, screens stand', ISLANDS.x + 50, ISLANDS.y - 38, 16, T.coralDeep, 'center');
   }
   ctx.setLineDash([]);
 }
 
 function drawCover(ctx) {
   for (const c of CRATES) {
-    box(ctx, c, '#d99a55', T.ink, 3, 6);
+    box(ctx, c, '#c9823e', T.ink, 3, 6);
     ctx.strokeStyle = 'rgba(23,58,77,0.5)'; ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(c.x + 5, c.y + 5); ctx.lineTo(c.x + c.w - 5, c.y + c.h - 5);
@@ -172,6 +174,37 @@ function drawCover(ctx) {
       ctx.beginPath(); ctx.moveTo(x, r.y + r.h);
       ctx.quadraticCurveTo(x + (i % 2 ? 7 : -7), r.y + r.h / 2, x + (i % 2 ? 12 : -12), r.y + 4);
       ctx.stroke();
+    }
+  }
+}
+
+function drawReedScreens(ctx, game) {
+  const standing = game.water === 'low';
+  for (const r of REED_SCREENS) {
+    if (standing) {
+      // Rooted reed wall above low water: solid cover, sight-proof.
+      box(ctx, r, T.leafDeep, T.ink, 3, 10);
+      ctx.lineCap = 'round';
+      for (let x = r.x + 7; x < r.x + r.w - 3; x += 9) {
+        ctx.strokeStyle = (x / 9) % 2 ? T.leaf : '#8fce6a';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(x, r.y + r.h - 6);
+        ctx.quadraticCurveTo(x + 5, r.y + r.h / 2, x - 3, r.y + 8); ctx.stroke();
+      }
+      ctx.save();
+      ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.rotate(-Math.PI / 2);
+      label(ctx, 'REED SCREEN', 0, 0, 14, T.white, 'center');
+      ctx.restore();
+    } else {
+      // Drowned at HIGH: dashed outline and reed tips only.
+      ctx.setLineDash([8, 6]); ctx.strokeStyle = T.waterDeep; ctx.lineWidth = 3;
+      rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(15,94,117,0.25)';
+      rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.fill();
+      ctx.strokeStyle = T.leafDeep; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      for (let x = r.x + 8; x < r.x + r.w - 4; x += 12) {
+        ctx.beginPath(); ctx.moveTo(x, r.y + 26); ctx.lineTo(x + 4, r.y + 6); ctx.stroke();
+      }
     }
   }
 }
@@ -244,8 +277,10 @@ function drawEyes(ctx, game) {
     ctx.beginPath();
     poly.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
     ctx.closePath();
-    ctx.fillStyle = seen ? T.coneSeen : T.coneCalm; ctx.fill();
-    ctx.strokeStyle = seen ? 'rgba(214,58,47,0.65)' : 'rgba(196,123,6,0.55)';
+    const searching = live && live.mode === 'search';
+    ctx.fillStyle = seen ? T.coneSeen : searching ? T.coneSearch : T.coneCalm; ctx.fill();
+    ctx.strokeStyle = seen ? 'rgba(214,58,47,0.7)'
+      : searching ? 'rgba(214,106,20,0.7)' : 'rgba(196,123,6,0.6)';
     ctx.lineWidth = 2; ctx.stroke();
   }
   for (const eye of EYES) {
@@ -254,6 +289,16 @@ function drawEyes(ctx, game) {
     const seen = live && live.strength > 0;
     ctx.beginPath(); ctx.ellipse(eye.x, eye.y + 24, 26, 8, 0, 0, Math.PI * 2);
     ctx.fillStyle = T.shadow; ctx.fill();
+    // Post base plate: the lamp is solid, drift around it.
+    box(ctx, { x: eye.x - 16, y: eye.y + 8, w: 32, h: 18 }, T.inkSoft, T.ink, 3, 5);
+    if (live && live.heard) {
+      // Noise rings: it heard your full-speed drift.
+      ctx.strokeStyle = 'rgba(214,106,20,0.85)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      for (const rad of [36, 48]) {
+        ctx.beginPath(); ctx.arc(eye.x, eye.y, rad, -0.7, 0.7); ctx.stroke();
+        ctx.beginPath(); ctx.arc(eye.x, eye.y, rad, Math.PI - 0.7, Math.PI + 0.7); ctx.stroke();
+      }
+    }
     ctx.strokeStyle = T.ink; ctx.lineWidth = 6; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(eye.x, eye.y + 22); ctx.lineTo(eye.x, eye.y + 4); ctx.stroke();
     // Lamp head: amber dome, white eye, pupil tracks the sweep.
@@ -265,7 +310,14 @@ function drawEyes(ctx, game) {
     ctx.beginPath();
     ctx.arc(eye.x + Math.cos(facing) * 6, eye.y + Math.sin(facing) * 6, 6.5, 0, Math.PI * 2);
     ctx.fillStyle = T.ink; ctx.fill();
-    if (seen) label(ctx, '!', eye.x, eye.y - 40, 30, T.danger, 'center');
+    // Alert badge sits beside the head, never over zone subtitles.
+    if (seen || (live && live.mode === 'search')) {
+      ctx.beginPath(); ctx.arc(eye.x + 32, eye.y - 30, 15, 0, Math.PI * 2);
+      ctx.fillStyle = seen ? T.danger : T.amber; ctx.fill();
+      ctx.strokeStyle = T.ink; ctx.lineWidth = 3; ctx.stroke();
+      label(ctx, seen ? '!' : '?', eye.x + 32, eye.y - 29, 21,
+        seen ? T.white : T.ink, 'center');
+    }
   }
 }
 
@@ -274,13 +326,13 @@ function drawPlayer(ctx, game) {
   const bob = Math.sin(game.time * 3.2) * 2;
   ctx.beginPath(); ctx.ellipse(p.x, p.y + 18, 30, 9, 0, 0, Math.PI * 2);
   ctx.fillStyle = T.shadow; ctx.fill();
-  // Wake rings while drifting.
-  if (p.moving) {
+  // Wake rings while drifting (creeping is silent and wakeless).
+  if (p.moving && !p.creeping) {
     ctx.strokeStyle = 'rgba(15,94,117,0.5)'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.ellipse(p.x, p.y + 8, 30, 12, 0, 0, Math.PI * 2); ctx.stroke();
   }
   // The little float: coral ring, cream deck, seed in a leaf cup.
-  ctx.beginPath(); ctx.arc(p.x, p.y + bob, 24, 0, Math.PI * 2);
+  ctx.beginPath(); ctx.arc(p.x, p.y + bob, p.creeping ? 20 : 24, 0, Math.PI * 2);
   ctx.fillStyle = T.coral; ctx.fill();
   ctx.strokeStyle = T.ink; ctx.lineWidth = 4; ctx.stroke();
   ctx.beginPath(); ctx.arc(p.x, p.y + bob, 15, 0, Math.PI * 2);
@@ -300,12 +352,82 @@ function drawPlayer(ctx, game) {
   }
 }
 
-function drawHud(ctx, game) {
+// Screen-space font sizes (px) for a view, so playtests can measure
+// readability at small viewports instead of guessing from world units.
+export function hudFonts(view) {
+  if (view.small) {
+    const f = view.fontScale;
+    return { title: 19 * f, subtitle: 11 * f, controls: 11 * f,
+             banner: 12 * f, endDetail: 12.5 * f, endSub: 11.5 * f };
+  }
+  const s = view.scale;
+  return { title: 30 * s, subtitle: 15 * s, controls: 16 * s,
+           banner: 18 * s, endDetail: 20 * s, endSub: 17 * s };
+}
+
+function wrapText(ctx, text, maxWidth) {
+  const words = text.split(' ');
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    const trial = line ? `${line} ${word}` : word;
+    if (ctx.measureText(trial).width > maxWidth && line) {
+      lines.push(line); line = word;
+    } else line = trial;
+  }
+  if (line) lines.push(line);
+  return lines.slice(0, 2);
+}
+
+function drawHud(ctx, game, view) {
+  const high = game.water === 'high';
+  const mins = Math.floor(game.time / 60), secs = Math.floor(game.time % 60);
+  const clock = `${mins}:${String(secs).padStart(2, '0')}`;
+  if (view.small) {
+    // Compact HUD in real screen pixels: readable at 384x240, where
+    // the camera (main.js) zooms the world instead of shrinking text.
+    const f = view.fontScale, w = view.w, hudH = view.hudH, barH = view.barH;
+    ctx.fillStyle = T.ink; ctx.fillRect(0, 0, w, hudH);
+    label(ctx, 'FLOATWORKS', 12 * f, hudH * 0.36, 19 * f, T.white);
+    label(ctx, 'one switch, two basins', 12 * f, hudH * 0.78, 11 * f, T.waterPale, 'left', 600);
+    const pillW = 118 * f, pillX = w / 2 - pillW / 2 + 26 * f;
+    rr(ctx, pillX, 6 * f, pillW, hudH - 12 * f, (hudH - 12 * f) / 2);
+    ctx.fillStyle = high ? T.water : T.amber; ctx.fill();
+    droplet(ctx, pillX + 18 * f, hudH / 2, 0.95 * f, T.white);
+    label(ctx, high ? 'WATER HIGH' : 'WATER LOW', pillX + pillW / 2 + 9 * f,
+      hudH / 2 + 1, 13 * f, T.white, 'center');
+    label(ctx, 'SEEN', w - 96 * f, hudH * 0.3, 10 * f, T.waterPale, 'left', 700);
+    rr(ctx, w - 96 * f, hudH * 0.52, 48 * f, 10 * f, 5 * f);
+    ctx.fillStyle = 'rgba(255,253,246,0.25)'; ctx.fill();
+    if (game.meter > 0) {
+      rr(ctx, w - 96 * f, hudH * 0.52, 48 * f * game.meter, 10 * f, 5 * f);
+      ctx.fillStyle = game.meter > 0.66 ? T.danger : T.amber; ctx.fill();
+    }
+    label(ctx, clock, w - 10 * f, hudH / 2, 17 * f, T.white, 'right');
+    ctx.fillStyle = T.ink; ctx.fillRect(0, view.h - barH, w, barH);
+    label(ctx, 'WASD drift · SHIFT creep · SPACE flip · R retry',
+      w / 2, view.h - barH / 2, 11 * f, T.waterPale, 'center', 600);
+    // Banner hangs under the HUD, wrapped; the camera centres the
+    // float, so it never covers the player at the map's bottom edge.
+    if (game.time < game.bannerUntil && game.state === 'play') {
+      ctx.font = `700 ${12 * f}px system-ui, sans-serif`;
+      const lines = wrapText(ctx, game.banner, w - 56 * f);
+      const bw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 32 * f;
+      const bh = lines.length * 17 * f + 12 * f;
+      rr(ctx, (w - bw) / 2, hudH + 6 * f, bw, bh, 12 * f);
+      ctx.fillStyle = 'rgba(23,58,77,0.94)'; ctx.fill();
+      lines.forEach((line, i) => label(ctx, line, w / 2,
+        hudH + 6 * f + bh / 2 + (i - (lines.length - 1) / 2) * 17 * f,
+        12 * f, T.white, 'center', 700));
+    }
+    return;
+  }
+  ctx.save();
+  ctx.scale(view.scale, view.scale);
   ctx.fillStyle = T.ink; ctx.fillRect(0, 0, VIEW.width, VIEW.hudH);
   label(ctx, 'FLOATWORKS', 24, 30, 30, T.white);
   label(ctx, 'one switch, two basins — carry the seed past the lamp-eyes', 24, 58, 15, T.waterPale, 'left', 600);
   // Water state pill with droplet.
-  const high = game.water === 'high';
   rr(ctx, 520, 14, 190, 48, 24);
   ctx.fillStyle = high ? T.water : T.amber; ctx.fill();
   droplet(ctx, 552, 38, 1.15, T.white);
@@ -316,16 +438,14 @@ function drawHud(ctx, game) {
   ctx.strokeStyle = 'rgba(255,253,246,0.4)'; ctx.lineWidth = 2; ctx.stroke();
   label(ctx, 'PUMP', 790, 24, 12, T.waterPale, 'center', 700);
   label(ctx, 'OVERFLOW', 918, 24, 12, T.waterPale, 'center', 700);
-  // Pump glyph: two baffle bars up (high) or sunk (low).
   ctx.fillStyle = high ? T.white : 'rgba(255,253,246,0.35)';
   ctx.fillRect(764, high ? 32 : 46, 8, high ? 20 : 6);
   ctx.fillRect(796, high ? 38 : 46, 8, high ? 14 : 6);
   label(ctx, high ? 'cover' : 'open', 790, 59, 12, T.white, 'center', 700);
-  // Overflow glyph: bridge joined (high) or islands (low).
   ctx.fillStyle = T.white;
   if (high) ctx.fillRect(884, 40, 68, 8);
   else { ctx.fillRect(884, 34, 24, 8); ctx.fillRect(928, 46, 24, 8); }
-  label(ctx, high ? 'bridge' : 'islands', 918, 59, 12, T.white, 'center', 700);
+  label(ctx, high ? 'bridge' : 'screens', 918, 59, 12, T.white, 'center', 700);
   // Detection meter + timer.
   label(ctx, 'SEEN', 1006, 24, 13, T.waterPale, 'left', 700);
   rr(ctx, 1006, 36, 130, 16, 8);
@@ -334,13 +454,12 @@ function drawHud(ctx, game) {
     rr(ctx, 1006, 36, 130 * game.meter, 16, 8);
     ctx.fillStyle = game.meter > 0.66 ? T.danger : T.amber; ctx.fill();
   }
-  const mins = Math.floor(game.time / 60), secs = Math.floor(game.time % 60);
-  label(ctx, `${mins}:${String(secs).padStart(2, '0')}`, 1216, 38, 26, T.white, 'center');
+  label(ctx, clock, 1216, 38, 26, T.white, 'center');
   // Bottom control bar.
   ctx.fillStyle = T.ink; ctx.fillRect(0, VIEW.height - VIEW.barH, VIEW.width, VIEW.barH);
-  label(ctx, 'WASD / arrows — drift      SPACE or click the wheel — flip the water (previews both basins)      R — retry',
+  label(ctx, 'WASD / arrows — drift      SHIFT — creep quiet      SPACE — flip the water      R — retry',
     VIEW.width / 2, VIEW.height - 22, 16, T.waterPale, 'center', 600);
-  // Banner under the HUD, never over the middle of the playfield.
+  // Banner toast above the control bar.
   if (game.time < game.bannerUntil && game.state === 'play') {
     ctx.font = '700 18px system-ui, sans-serif';
     const w = ctx.measureText(game.banner).width + 44;
@@ -348,26 +467,50 @@ function drawHud(ctx, game) {
     ctx.fillStyle = 'rgba(23,58,77,0.92)'; ctx.fill();
     label(ctx, game.banner, VIEW.width / 2, 719, 18, T.white, 'center', 700);
   }
+  ctx.restore();
 }
 
-function drawEndCard(ctx, game) {
+function drawEndCard(ctx, game, view) {
   if (game.state === 'play') return;
+  const won = game.state === 'won';
+  const mins = Math.floor(game.time / 60), secs = Math.floor(game.time % 60);
+  const detail = won
+    ? `${game.stats.route} · ${mins}:${String(secs).padStart(2, '0')} · near misses ${game.stats.nearMisses}`
+    : 'The lamp-eyes held you in their light.';
+  if (view.small) {
+    const f = view.fontScale;
+    ctx.fillStyle = 'rgba(23,58,77,0.45)';
+    ctx.fillRect(0, view.hudH, view.w, view.h - view.hudH - view.barH);
+    const cw = Math.min(view.w - 24 * f, 360 * f), ch = 158 * f;
+    const cx = view.w / 2, cy = view.hudH + (view.h - view.hudH - view.barH) / 2;
+    rr(ctx, cx - cw / 2, cy - ch / 2, cw, ch, 16 * f);
+    ctx.fillStyle = T.white; ctx.fill();
+    ctx.strokeStyle = T.ink; ctx.lineWidth = 3; ctx.stroke();
+    sprout(ctx, cx, cy - 52 * f, 1.5 * f);
+    label(ctx, won ? 'SEED DELIVERED' : 'SPOTTED', cx, cy - 16 * f,
+      27 * f, won ? T.leafDeep : T.danger, 'center');
+    label(ctx, detail, cx, cy + 14 * f, 12.5 * f, T.ink, 'center', 700);
+    label(ctx, won ? 'One switch, two basins — try the other water.'
+      : 'Break the cone behind cover; creep past ears.',
+    cx, cy + 36 * f, 11.5 * f, T.inkSoft, 'center', 600);
+    label(ctx, 'R — play again', cx, cy + 60 * f, 13 * f, T.ink, 'center');
+    return;
+  }
+  ctx.save();
+  ctx.scale(view.scale, view.scale);
   ctx.fillStyle = 'rgba(23,58,77,0.45)';
   ctx.fillRect(0, VIEW.hudH, VIEW.width, VIEW.height - VIEW.hudH - VIEW.barH);
-  const won = game.state === 'won';
   rr(ctx, 390, 268, 500, 252, 20);
   ctx.fillStyle = T.white; ctx.fill();
   ctx.strokeStyle = T.ink; ctx.lineWidth = 4; ctx.stroke();
   sprout(ctx, 640, 348, 2.2);
   label(ctx, won ? 'SEED DELIVERED' : 'SPOTTED', 640, 392, 40, won ? T.leafDeep : T.danger, 'center');
-  const mins = Math.floor(game.time / 60), secs = Math.floor(game.time % 60);
-  label(ctx, won
-    ? `${game.stats.route} · ${mins}:${String(secs).padStart(2, '0')} · near misses ${game.stats.nearMisses}`
-    : 'The lamp-eyes held you in their light.',
-  640, 432, 19, T.ink, 'center', 700);
-  label(ctx, won ? 'One switch, two basins — try the other water next run.' : 'Break the cone behind cover and the meter drains.',
-    640, 462, 16, T.inkSoft, 'center', 600);
+  label(ctx, detail, 640, 432, 20, T.ink, 'center', 700);
+  label(ctx, won ? 'One switch, two basins — try the other water next run.'
+    : 'Break the cone behind cover, creep past their ears, and the meter drains.',
+  640, 462, 17, T.inkSoft, 'center', 600);
   label(ctx, 'R — play again', 640, 494, 18, T.ink, 'center');
+  ctx.restore();
 }
 
 function drawZoneTitles(ctx, game) {
@@ -379,20 +522,51 @@ function drawZoneTitles(ctx, game) {
     label(ctx, sub, x + 16, 141, 15, T.inkSoft, 'left', 700);
   };
   pill(40, 'PUMP HOUSE', game.water === 'high' ? 'baffles up — cover, but walk the S' : 'baffles sunk — fast floor, no cover');
-  pill(676, 'OVERFLOW BASIN', game.water === 'high' ? 'bridge joined — short, but exposed' : 'bridge split — island detour, covered');
+  pill(676, 'OVERFLOW BASIN', game.water === 'high' ? 'bridge joined, screens drowned' : 'reed screens stand — covered');
 }
 
-export function draw(ctx, game) {
+export function draw(ctx, game, view) {
+  ctx.fillStyle = T.ink;
+  ctx.fillRect(0, 0, view.w, view.h);
+  ctx.save();
+  if (view.small) {
+    ctx.beginPath();
+    ctx.rect(0, view.hudH, view.w, view.h - view.hudH - view.barH);
+    ctx.clip();
+    ctx.translate(0, view.hudH);
+    ctx.scale(view.scale, view.scale);
+    ctx.translate(-view.camX, -view.camY);
+  } else {
+    ctx.scale(view.scale, view.scale);
+  }
   drawFloor(ctx, game);
   drawChannel(ctx, game);
   drawZoneTitles(ctx, game);
   drawBaffles(ctx, game);
   drawCover(ctx);
+  drawReedScreens(ctx, game);
   drawDividerAndGarden(ctx, game);
   drawPreviewGhosts(ctx, game);
   drawSwitch(ctx, game);
   drawEyes(ctx, game);
   drawPlayer(ctx, game);
-  drawHud(ctx, game);
-  drawEndCard(ctx, game);
+  ctx.restore();
+  // Dusk vignette: edges fall off, cones and the float pop.
+  ctx.save();
+  if (view.small) {
+    ctx.beginPath();
+    ctx.rect(0, view.hudH, view.w, view.h - view.hudH - view.barH);
+    ctx.clip();
+  } else ctx.scale(view.scale, view.scale);
+  const vw = view.small ? view.w : VIEW.width;
+  const vh = view.small ? view.h : VIEW.height;
+  const grad = ctx.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.42,
+    vw / 2, vh / 2, Math.max(vw, vh) * 0.72);
+  grad.addColorStop(0, 'rgba(10,30,42,0)');
+  grad.addColorStop(1, 'rgba(10,30,42,0.30)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, vw, vh);
+  ctx.restore();
+  drawHud(ctx, game, view);
+  drawEndCard(ctx, game, view);
 }

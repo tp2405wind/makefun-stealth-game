@@ -19,6 +19,20 @@ export function makeDriver(browser) {
     return s;
   }
   const eye = (s, name) => s.eyes.find((e) => e.name === name);
+  // Wait until an eye's sweep is falling through a threshold, so the
+  // whole crossing window ahead is eye-turning-away time.
+  async function waitEyeFalling(name, threshold, what) {
+    const deadline = Date.now() + 30000;
+    let prev = eye(await snap(), name).facing;
+    while (Date.now() < deadline) {
+      await browser.sleep(120);
+      const s = await snap();
+      const f = eye(s, name).facing;
+      if (s.state === 'play' && f < threshold && f < prev) return s;
+      prev = f;
+    }
+    throw new Error(`timeout: ${what}`);
+  }
   // Wait until an eye's sweep points away from a crossing.
   const waitEye = (name, pred, what) =>
     waitFor((s) => s.state === 'play' && pred(eye(s, name).facing), 30000, what);
@@ -37,11 +51,15 @@ export function makeDriver(browser) {
   // Pump House, HIGH: the S-detour behind the raised baffles.
   async function pumpHouseHigh() {
     await go(250, 696);
-    await go(386, 696);
-    await go(386, 300);
-    await go(500, 300);
-    await waitEye('pump-eye', (f) => f > 2.35, 'pump eye looking south-west');
-    await go(592, 412);
+    // West gap between baffle 1 and the crate (baffle 2 now seals
+    // to the floor, so the bottom edge is no longer a route).
+    await go(338, 696);
+    // Dash the S while the pump eye sweeps away east: an alerted
+    // eye now searches, so waiting exposed on the top row is death.
+    await waitEyeFalling('pump-eye', 1.6, 'pump eye sweeping away');
+    await go(338, 300);
+    await go(505, 295);
+    await go(560, 395);
     await go(712, 412);
     return snap();
   }
@@ -78,6 +96,6 @@ export function makeDriver(browser) {
     await go(1196, 182, { tolerance: 8 });
     return waitFor((s) => s.state === 'won', 8000, 'seed delivered');
   }
-  return { snap, go, waitFor, waitEye, reset, flipAtWheel,
+  return { snap, go, waitFor, waitEye, waitEyeFalling, reset, flipAtWheel,
            pumpHouseHigh, pumpHouseLow, overflowHigh, overflowLow, toGarden };
 }

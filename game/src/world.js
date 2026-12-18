@@ -19,11 +19,10 @@ export const SLUICE = { x: 624, y: 372, w: 32, h: 80 }; // the one-way gate gap
 export const CRATES = [
   { x: 238, y: 262, w: 64, h: 64 },   // pump house, north-west
   { x: 356, y: 604, w: 64, h: 52 },   // pump house, between the baffles
-  { x: 520, y: 262, w: 56, h: 84 },   // pump house, before the sluice
-  { x: 724, y: 250, w: 60, h: 60 },   // overflow west bank
+  { x: 536, y: 248, w: 52, h: 80 },   // pump house, before the sluice
+  { x: 762, y: 250, w: 52, h: 60 },   // overflow west bank
   { x: 700, y: 560, w: 64, h: 56 },   // overflow west bank, low route
   { x: 972, y: 252, w: 64, h: 64 },   // overflow east bank
-  { x: 1032, y: 500, w: 76, h: 56 },  // overflow east bank, south
   { x: 1152, y: 356, w: 56, h: 92 },  // before the garden
 ];
 
@@ -31,7 +30,7 @@ export const CRATES = [
 // Sunk flat (walkable, see-through) while it is LOW.
 export const BAFFLES = [
   { x: 286, y: 164, w: 34, h: 330 },
-  { x: 452, y: 344, w: 34, h: 330 },
+  { x: 452, y: 344, w: 34, h: 396 },  // seals to the floor: no bottom shortcut
 ];
 
 // The deep channel in the Overflow Basin and its two crossings.
@@ -46,6 +45,16 @@ export const REEDS = [
   { x: 1058, y: 556, w: 54, h: 88 },  // reed bed on the garden approach
 ];
 
+// Reed screens in the Overflow: rooted walls of reeds that stand
+// above LOW water (solid, sight-blocking) and drown flat at HIGH,
+// so flipping the wheel redraws the bridge/garden eyes' sight
+// lines across the whole east basin.
+export const REED_SCREENS = [
+  { x: 700, y: 176, w: 56, h: 204 },   // west bank, north of the sluice lane
+  { x: 1004, y: 420, w: 64, h: 180 },  // east bank, over the island detour
+  { x: 1096, y: 300, w: 40, h: 168 },  // garden approach, east wall
+];
+
 // Lamp-eyes on posts: learnable sweeps, no combat, only watching.
 // facing(t) = centre + sin(t * speed + phase) * sweep.
 export const EYES = [
@@ -56,7 +65,7 @@ export const EYES = [
 
 // Solid rectangles for a water state ('high' | 'low') and sluice flag.
 export function solidRects(water, sluiceShut) {
-  const rects = [...CRATES];
+  const rects = [...CRATES, ...EYE_POSTS];
   // Divider wall between the basins, with the sluice gap.
   rects.push({ x: 624, y: 92, w: 32, h: 280 });
   rects.push({ x: 624, y: 452, w: 32, h: 288 });
@@ -67,6 +76,7 @@ export function solidRects(water, sluiceShut) {
     rects.push({ x: CHANNEL.x, y: 92, w: CHANNEL.w, h: BRIDGE.y - 92 });
     rects.push({ x: CHANNEL.x, y: BRIDGE.y + BRIDGE.h, w: CHANNEL.w, h: 740 - (BRIDGE.y + BRIDGE.h) });
   } else {
+    rects.push(...REED_SCREENS);
     // Channel blocked except the island detour along the bottom.
     rects.push({ x: CHANNEL.x, y: 92, w: CHANNEL.w, h: ISLANDS.y - 92 });
     rects.push({ x: CHANNEL.x, y: ISLANDS.y + ISLANDS.h, w: CHANNEL.w, h: 740 - (ISLANDS.y + ISLANDS.h) });
@@ -84,8 +94,12 @@ export function sightBlockers(water, sluiceShut) {
   rects.push({ x: 624, y: 452, w: 32, h: 288 });
   if (sluiceShut) rects.push({ ...SLUICE });
   if (water === 'high') rects.push(...BAFFLES);
+  else rects.push(...REED_SCREENS);
   return rects;
 }
+
+// Lamp posts are physical: the float cannot drift through an eye.
+export const EYE_POSTS = EYES.map((e) => ({ x: e.x - 16, y: e.y - 16, w: 32, h: 42 }));
 
 export function eyeFacing(eye, t) {
   return eye.centre + Math.sin(t * eye.speed + eye.phase) * eye.sweep;

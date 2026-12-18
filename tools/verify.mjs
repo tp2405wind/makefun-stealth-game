@@ -87,15 +87,62 @@ try {
     const sim = await import('./src/sim.js');
     const g = sim.createGame();
     g.player.x = 461; g.player.y = 432;
-    let sweptBanner = '';
     for (let i = 0; i < 60 * 12 && g.state === 'play'; i++) {
       sim.step(g, { move: { x: 0, y: 0, moving: false } }, 1 / 60);
-      if (g.banner.startsWith('Near miss')) { sweptBanner = g.banner; break; }
     }
-    out.sweptBanner = sweptBanner;
+    out.standingInCone = g.state; // alerted eye hunts: caught, not swept past
     // Dot audit: seen-tick is gated on play state in the frame loop.
     out.tickGated = (await (await fetch('./src/main.js')).text())
       .includes("game.state === 'play' && game.seen > 0");
+    // Alan/Dot round-2: the wheel redraws Overflow sight lines.
+    // Same 4px grid Alan swept: bridge-eye + garden-eye, LOW vs HIGH.
+    out.losTotal = 0; out.losChanged = 0; out.losPerEye = {};
+    for (const e of world.EYES.slice(1)) {
+      let changed = 0;
+      for (let x = 656; x <= 1256; x += 4) for (let y = 92; y <= 740; y += 4) {
+        out.losTotal++;
+        if (sight.hasLineOfSight(e.x, e.y, x, y, world.sightBlockers('low', true))
+            !== sight.hasLineOfSight(e.x, e.y, x, y, world.sightBlockers('high', true))) {
+          changed++; out.losChanged++;
+        }
+      }
+      out.losPerEye[e.name] = changed;
+    }
+    // Dot shortcut sealed: baffle 2 reaches the floor at HIGH.
+    out.bottomSealedHigh = inside(highSolids, 469, 700);
+    out.bottomOpenLow = !inside(lowSolids, 469, 700);
+    // Reed screens: solid + sight-blocking at LOW, drowned at HIGH.
+    out.screenSolidLow = inside(lowSolids, 728, 280);
+    out.screenOpenHigh = !inside(highSolids, 728, 280);
+    // Lamp posts are physical.
+    out.eyePostSolid = world.EYES.every((e) => inside(highSolids, e.x, e.y + 16));
+    // Hearing + creep + search, and Space after the sluice locks.
+    const loud = sim.createGame(); loud.player.x = 460; loud.player.y = 164;
+    sim.step(loud, { move: { x: 1, y: 0, moving: true, creep: false } }, 1 / 60);
+    out.loudHeard = loud.heard && loud.eyes[0].mode === 'search';
+    const quiet = sim.createGame(); quiet.player.x = 460; quiet.player.y = 164;
+    sim.step(quiet, { move: { x: 1, y: 0, moving: true, creep: true } }, 1 / 60);
+    out.creepSilent = !quiet.heard && quiet.eyes[0].mode === 'patrol';
+    const locked = sim.createGame();
+    locked.sluiceShut = true; locked.player.x = 800; locked.player.y = 416;
+    sim.step(locked, { move: { x: 0, y: 0, moving: false }, flip: true }, 1 / 60);
+    out.lockedSpaceBanner = locked.banner;
+    // Near-miss naming, both causes (alerted eyes now hunt, so a
+    // standing glimpse no longer ends as a swept-past near miss).
+    const cover = sim.createGame();
+    cover.water = 'high'; cover.player.x = 560; cover.player.y = 500;
+    cover.meter = 0.4; cover.peakMeter = 0.4;
+    for (let t = 0; t < 30; t += 0.1) {
+      if (Math.abs(world.eyeFacing(world.EYES[0], t) - Math.atan2(336, 12)) < 0.05) {
+        cover.time = t; break;
+      }
+    }
+    sim.step(cover, { move: { x: 0, y: 0, moving: false } }, 1 / 60);
+    out.coverBanner = cover.banner;
+    const swept2 = sim.createGame();
+    swept2.meter = 0.4; swept2.peakMeter = 0.4;
+    sim.step(swept2, { move: { x: 0, y: 0, moving: false } }, 1 / 60);
+    out.sweptBanner2 = swept2.banner;
     // Determinism: patrol facing is a pure function of sim time.
     out.deterministic = world.eyeFacing(world.EYES[0], 7.3) === world.eyeFacing(world.EYES[0], 7.3);
     return out;
@@ -111,27 +158,44 @@ try {
   check('drawn cone boundary equals detection boundary (Dot audit)',
     unit.coneBoundaryChecked > 20 && unit.coneBoundaryViolations === 0,
     `checked=${unit.coneBoundaryChecked} violations=${unit.coneBoundaryViolations}`);
-  check('swept-past near miss named correctly, seen-tick gated on play',
-    unit.sweptBanner.includes('swept past') && unit.tickGated,
-    `banner="${unit.sweptBanner}" tickGated=${unit.tickGated}`);
+  check('near-miss causes named correctly, seen-tick gated on play',
+    unit.coverBanner.includes('behind cover')
+      && unit.sweptBanner2.includes('swept past') && unit.tickGated,
+    `cover="${unit.coverBanner}" swept="${unit.sweptBanner2}" tickGated=${unit.tickGated}`);
+  check('wheel redraws Overflow LOS (Alan 4px ray sweep)',
+    unit.losChanged > 2000,
+    `changed=${unit.losChanged}/${unit.losTotal} perEye=${JSON.stringify(unit.losPerEye)}`);
+  check('bottom shortcut sealed at HIGH, reed screens stand at LOW, posts solid',
+    unit.bottomSealedHigh && unit.bottomOpenLow && unit.screenSolidLow
+      && unit.screenOpenHigh && unit.eyePostSolid,
+    `bottomHigh=${unit.bottomSealedHigh} screenLow=${unit.screenSolidLow} post=${unit.eyePostSolid}`);
+  check('hearing triggers search, creep is silent, locked Space explains itself',
+    unit.loudHeard && unit.creepSilent
+      && unit.lockedSpaceBanner.includes('locked'),
+    `loud=${unit.loudHeard} creep=${unit.creepSilent} banner="${unit.lockedSpaceBanner}"`);
 
   check('contrast ink-on-cream >= 7, white-on-deep-water >= 4.5, ink-on-amber >= 4.5',
     contrast('#173a4d', '#f6ecd7') >= 7 && contrast('#fffdf6', '#0f5e75') >= 4.5
       && contrast('#173a4d', '#ffb020') >= 4.5,
     `${contrast('#173a4d', '#f6ecd7').toFixed(1)} / ${contrast('#fffdf6', '#0f5e75').toFixed(1)} / ${contrast('#173a4d', '#ffb020').toFixed(1)}`);
 
-  // ---- straight run gets detected ------------------------------------
-  await browser.key('KeyD', true); await browser.key('KeyW', true);
-  let peak = 0;
-  for (let i = 0; i < 70; i++) {
-    await browser.sleep(140);
-    s = await d.snap();
-    peak = Math.max(peak, s.meter);
-    if (s.state !== 'play' || peak > 0.3) break;
+  // ---- Alan repro: hold W+D 8s from three delays, must be caught --
+  for (const delay of [0, 2.5, 5]) {
+    s = await d.reset();
+    await browser.sleep(delay * 1000);
+    await browser.key('KeyW', true); await browser.key('KeyD', true);
+    let peak = 0, caughtAt = -1;
+    for (let i = 0; i < 57; i++) {
+      await browser.sleep(140);
+      s = await d.snap();
+      peak = Math.max(peak, s.meter);
+      if (s.state === 'caught') { caughtAt = (i * 0.14).toFixed(1); break; }
+    }
+    await browser.key('KeyD', false); await browser.key('KeyW', false);
+    check(`straight W+D run caught (delay ${delay}s)`,
+      s.state === 'caught',
+      `peak meter=${peak.toFixed(3)} caughtAt~${caughtAt}s at ${s.player.x},${s.player.y}`);
   }
-  await browser.key('KeyD', false); await browser.key('KeyW', false);
-  check('running straight at the eye gets detected', peak > 0.25 || s.state === 'caught',
-    `peak meter=${peak.toFixed(2)} state=${s.state} at ${s.player.x},${s.player.y}`);
 
   // ---- spotted -> R retry ---------------------------------------------
   s = await d.reset();
@@ -147,10 +211,24 @@ try {
   s = await d.flipAtWheel();
   check('wheel flips to HIGH with preview position held', s.water === 'high' && s.nearSwitch,
     `water=${s.water} level=${s.waterLevel}`);
+  // Dot repro: hug the Pump House bottom east at HIGH (y~700).
+  await d.go(386, 700);
+  await browser.key('KeyD', true);
+  await browser.sleep(3000);
+  await browser.key('KeyD', false);
+  s = await d.snap();
+  check('high: bottom-edge shortcut blocked by sealed baffle',
+    s.player.x < 452 && s.state === 'play',
+    `stopped at ${s.player.x},${s.player.y} meter=${s.meter}`);
   s = await d.pumpHouseHigh();
   check('high: S-detour reaches the sluice, choice locks',
     s.sluiceShut && s.water === 'high' && s.state === 'play',
     `player=${s.player.x},${s.player.y} meter=${s.meter}`);
+  await browser.tap('Space');
+  await browser.sleep(250);
+  s = await d.snap();
+  check('Space after sluice shut reports the lock, not the wheel',
+    s.banner.includes('locked') && s.water === 'high', `banner="${s.banner}"`);
   s = await d.overflowHigh();
   check('high: exposed bridge crossed', s.player.x > 940 && s.state === 'play',
     `player=${s.player.x},${s.player.y} meter=${s.meter}`);
@@ -176,7 +254,14 @@ try {
   await browser.goto(server.url);
   await browser.sleep(400);
   s = await d.snap();
-  check('boots at thumbnail viewport 384x240', s.state === 'play');
+  const view384 = await browser.evaluate('window.__floatworks.view()');
+  check('384x240: camera view, readable HUD fonts, banner clear of float',
+    s.state === 'play' && view384.small
+      && view384.fonts.controls >= 10.5 && view384.fonts.subtitle >= 10.5
+      && view384.fonts.endDetail >= 12 && view384.fonts.banner >= 11.5
+      && view384.playerScreen.y > view384.hudH + 60
+      && view384.playerScreen.y < view384.h - view384.barH - 20,
+    `fonts=${JSON.stringify(view384.fonts)} playerScreen=${JSON.stringify(view384.playerScreen)} cam=${view384.camX},${view384.camY}`);
   await browser.viewport(1280, 800);
 
   check('no console errors, no network requests', browser.issues.length === 0,

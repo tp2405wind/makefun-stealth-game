@@ -7,6 +7,7 @@ export const ACTION_KEYS = {
   up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
   flip: ['Space', 'KeyE'], retry: ['KeyR'],
+  creep: ['ShiftLeft', 'ShiftRight'],
 };
 
 export function createInput(canvas, toWorld) {
@@ -41,7 +42,8 @@ export function createInput(canvas, toWorld) {
       const x = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
       const y = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0);
       const len = Math.hypot(x, y) || 1;
-      return { x: x / len, y: y / len, moving: x !== 0 || y !== 0 };
+      return { x: x / len, y: y / len, moving: x !== 0 || y !== 0,
+               creep: held.has('creep') };
     },
     // One-shot actions since the last frame; clears the queue.
     takePressed() {

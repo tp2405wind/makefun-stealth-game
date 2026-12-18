@@ -1,17 +1,23 @@
 // sim.js — FLOATWORKS simulation, independent of rendering.
 // State: the float and its seed, the shared water state, the sluice
-// lock, three lamp-eyes, the detection meter, timer and stats.
+// lock, three lamp-eyes (patrol sweeps, hearing, search), the
+// detection meter, timer and stats.
 // step() advances by dt with an input frame; render.js only reads.
 
 import { TUNING } from './config.js';
 import { BOUNDS, START, SWITCH, GARDEN, EYES, solidRects, sightBlockers, eyeFacing } from './world.js';
-import { sightStrength, inConeIgnoringCover } from './sight.js';
+import { sightStrength, inConeIgnoringCover, hasLineOfSight, angleGap } from './sight.js';
 
 export function createGame() {
   return {
     state: 'play',               // play | won | caught
     time: 0,
-    player: { x: START.x, y: START.y, vx: 0, vy: 0, facing: 0, moving: false },
+    player: { x: START.x, y: START.y, vx: 0, vy: 0, facing: 0, moving: false, creeping: false },
+    // Per-eye brain: patrol facing, plus a search target set by
+    // noise or an alerted sighting. Deterministic given inputs.
+    eyeState: EYES.map((e) => ({
+      facing: e.centre, mode: 'patrol', searchUntil: 0, tx: e.x, ty: e.y, heard: false,
+    })),
     water: 'low',                // the one shared switch state
     waterLevel: 0,               // 0 low .. 1 high, animated for render
     sluiceShut: false,           // choice locked once through the gate
@@ -55,8 +61,8 @@ export function flipWater(game) {
   game.stats.flips += 1;
   game.events.push(game.water === 'high' ? 'splash-high' : 'splash-low');
   setBanner(game, game.water === 'high'
-    ? 'Water HIGH — baffles rise for cover here, the pontoon bridge joins over there'
-    : 'Water LOW — open basin floor here, island detour opens over there');
+    ? 'Water HIGH — baffles rise here; reed screens drown, bridge joins over there'
+    : 'Water LOW — open floor here; reed screens stand over the island detour');
   return true;
 }
 
@@ -71,16 +77,19 @@ export function step(game, input, dt) {
 
   if (input.flip || (input.click && nearSwitch(game)
       && Math.hypot(input.click.x - SWITCH.x, input.click.y - SWITCH.y) < 64)) {
-    if (nearSwitch(game)) flipWater(game);
+    if (game.sluiceShut) flipWater(game); // locked message, wherever you stand
+    else if (nearSwitch(game)) flipWater(game);
     else setBanner(game, 'The water wheel is back by the start dock');
   }
 
   const p = game.player;
   p.moving = input.move.moving;
+  p.creeping = !!input.move.creep && p.moving;
   if (p.moving) p.facing = Math.atan2(input.move.y, input.move.x);
+  const speed = TUNING.playerSpeed * (p.creeping ? TUNING.creepFactor : 1);
   const next = collide(game,
-    p.x + input.move.x * TUNING.playerSpeed * dt,
-    p.y + input.move.y * TUNING.playerSpeed * dt);
+    p.x + input.move.x * speed * dt,
+    p.y + input.move.y * speed * dt);
   p.vx = (next.x - p.x) / dt; p.vy = (next.y - p.y) / dt;
   p.x = next.x; p.y = next.y;
 
@@ -97,17 +106,45 @@ export function step(game, input, dt) {
   const rate = dt / TUNING.waterAnimSeconds;
   game.waterLevel += Math.max(-rate, Math.min(rate, target - game.waterLevel));
 
-  // Lamp-eyes: strongest sight drives the meter; hiding recovers.
+  // Lamp-eyes: patrol sweeps, but full-speed drift is audible and
+  // an alerted eye searches the last noise/sighting instead of
+  // sweeping on. Strongest sight drives the meter; hiding recovers.
   const blockers = sightBlockers(game.water, game.sluiceShut);
   game.seen = 0;
-  game.eyes = EYES.map((eye) => {
-    const facing = eyeFacing(eye, game.time);
-    const strength = sightStrength(eye, facing, p.x, p.y, blockers);
+  game.heard = false;
+  game.eyes = EYES.map((eye, i) => {
+    const brain = game.eyeState[i];
+    const dist = Math.hypot(p.x - eye.x, p.y - eye.y);
+    const los = hasLineOfSight(eye.x, eye.y, p.x, p.y, blockers);
+    brain.heard = p.moving && !p.creeping && dist <= TUNING.hearRadius;
+    let strength = sightStrength(eye, brain.facing, p.x, p.y, blockers);
+    if (dist <= TUNING.pointBlank && los) strength = Math.max(strength, 1);
+    if (brain.heard || (strength > 0 && game.meter >= TUNING.alertAt)) {
+      brain.tx = p.x; brain.ty = p.y;
+      brain.searchUntil = game.time + TUNING.searchSeconds;
+    }
+    brain.mode = game.time < brain.searchUntil ? 'search' : 'patrol';
+    const desired = brain.mode === 'search'
+      ? Math.atan2(brain.ty - eye.y, brain.tx - eye.x)
+      : eyeFacing(eye, game.time);
+    const turn = Math.max(-TUNING.eyeTurnRate * dt,
+      Math.min(TUNING.eyeTurnRate * dt, angleGap(desired, brain.facing)));
+    brain.facing += turn;
+    strength = sightStrength(eye, brain.facing, p.x, p.y, blockers);
+    if (dist <= TUNING.pointBlank && los) strength = Math.max(strength, 1);
     game.seen = Math.max(game.seen, strength);
-    return { name: eye.name, x: eye.x, y: eye.y, facing, strength };
+    if (brain.heard) game.heard = true;
+    return { name: eye.name, x: eye.x, y: eye.y, facing: brain.facing,
+             strength, mode: brain.mode, heard: brain.heard };
   });
   if (game.seen > 0) {
-    game.meter = Math.min(1, game.meter + game.seen * TUNING.detectRate * dt);
+    const rate = TUNING.detectRate * (p.creeping ? 0.55 : 1);
+    game.meter = Math.min(1, game.meter + game.seen * rate * dt);
+    game.peakMeter = Math.max(game.peakMeter, game.meter);
+  } else if (game.heard) {
+    // Noise alone never quite catches you, but it keeps the eye
+    // hunting your position until you creep or break away.
+    game.meter = Math.min(0.6, game.meter + TUNING.hearRate * dt);
     game.peakMeter = Math.max(game.peakMeter, game.meter);
   } else {
     if (game.peakMeter >= TUNING.nearMissAt && game.meter > 0.05) {
@@ -146,8 +183,10 @@ export function snapshot(game) {
     sluiceShut: game.sluiceShut, nearSwitch: nearSwitch(game),
     meter: +game.meter.toFixed(3), seen: +game.seen.toFixed(3),
     banner: game.time < game.bannerUntil ? game.banner : '',
+    creeping: !!game.player.creeping, heard: !!game.heard,
     eyes: (game.eyes || []).map((e) => ({
       name: e.name, facing: +e.facing.toFixed(2), strength: +e.strength.toFixed(3),
+      mode: e.mode, heard: e.heard,
     })),
     stats: { ...game.stats },
   };
